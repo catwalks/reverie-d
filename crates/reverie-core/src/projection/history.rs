@@ -331,9 +331,7 @@ impl History {
         if self.clock.is_some_and(|last| clock.at < last.at) {
             return Err(Error::InvalidHistory);
         }
-        if (frame.is_some() && (scan.feeds.is_some() || scan.somatic.is_some()))
-            || (scan.somatic.is_some() && scan.feeds.is_some())
-        {
+        if frame.is_some() && (scan.feeds.is_some() || scan.somatic.is_some()) {
             return Err(Error::InvalidLimits);
         }
         if !scan.limits.valid()
@@ -539,13 +537,14 @@ impl Lexicon {
         counts.inactive_edges = 0;
         let mut gate = self.gate(blocks, &mut counts)?;
         gate.policy.grace_until = clock.grace_until;
-        if let Some(policy) = caps.somatic {
-            if frame.is_some() || caps.external.is_some() {
-                return Err(Error::InvalidHistory);
-            }
-            if self.permits_metric(policy) {
-                gate.policy.emergency = policy.rule();
-            }
+        // Optional sources may share a snapshot, never a writer frame.
+        if frame.is_some() && (caps.external.is_some() || caps.somatic.is_some()) {
+            return Err(Error::InvalidHistory);
+        }
+        if let Some(policy) = caps.somatic
+            && self.permits_metric(policy)
+        {
+            gate.policy.emergency = policy.rule();
         }
         traces.sort_by(|a, b| (a.at, a.id, &a.card).cmp(&(b.at, b.id, &b.card)));
         let mut seen = BTreeSet::new();

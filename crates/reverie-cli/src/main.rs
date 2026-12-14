@@ -89,7 +89,7 @@ enum Command {
 
 #[derive(Args)]
 struct Options {
-    /// Select one scenario, including its controls. Defaults to the eight reference scenarios. Select sources or somatic for the channel experiments.
+    /// Select one scenario, including its controls. Defaults to the eight reference scenarios. Select sources, somatic or mixed for the channel experiments.
     #[arg(long, value_parser=SCENARIOS)]
     scenario: Option<String>,
     /// Override each scenario's horizon in virtual days.
@@ -195,7 +195,9 @@ fn text(
                 .find_map(|d| {
                     d.candidates
                         .iter()
-                        .find(|c| c.cards == miss.cards)
+                        .find(|c| {
+                            c.cards == miss.cards && miss.emergency.is_none_or(|e| e == c.emergency)
+                        })
                         .map(|c| (d, c))
                 });
             let why = candidate.map_or_else(
@@ -297,7 +299,9 @@ fn simulate(options: Options) -> Result<(), io::Error> {
         if options
             .scenario
             .as_deref()
-            .map_or(matches!(name, "sources" | "somatic"), |s| s != name)
+            .map_or(matches!(name, "sources" | "somatic" | "mixed"), |s| {
+                s != name
+            })
         {
             continue;
         }

@@ -20,6 +20,13 @@ debounce_s = 1800
 daily_limit = 2
 "#;
 
+const FEED: &str = r#"
+[external]
+feeds = [{name = "local", namespace = "publisher"}]
+max_total_bytes = 65536
+max_items = 8
+signal_cap = 0.65"#;
+
 fn version(h: &Home) -> u32 {
     Connection::open(h.path("state.db"))
         .unwrap()
@@ -58,6 +65,35 @@ fn dry_run_and_an_unapproved_sensor_never_collect() {
 }
 
 #[test]
+fn combined_policy_keeps_preview_and_delivery_separate() {
+    let h = Home::pair();
+    let preview = h.ok(&["dry-run", "--json"]);
+    let policy = h.read(POLICY).replace("grace_s = 30", "grace_s = 0") + CONFIG + FEED;
+    h.write(POLICY, &policy);
+    assert_eq!(preview, h.ok(&["dry-run", "--json"]));
+    assert!(!h.path("state.db").exists());
+
+    // No approved metric card. A memory-only proposal inside a combined
+    // scan cannot enable a writer, even with no optional evidence left.
+    h.write(POLICY, &policy.replace("somatic/strain", "jobs/resume"));
+    h.write(
+        "feeds/local.xml",
+        r#"<feed xmlns="http://www.w3.org/2005/Atom"/>"#,
+    );
+    let poll: Value = serde_json::from_str(&h.ok(&["daemon", "--once", "--json"])).unwrap();
+    assert_eq!(poll["mode"], "observation_only");
+    assert_eq!(poll["summary"]["decision"], "proposed");
+    assert_eq!(poll["summary"]["activity"]["somatic"], "unapproved");
+    assert_eq!(poll["summary"]["activity"]["external"]["items"], 0);
+    std::fs::remove_file(h.path("feeds/local.xml")).unwrap();
+    let status: Value = serde_json::from_str(&h.ok(&["status", "--json"])).unwrap();
+    assert_eq!(status["last"], poll);
+    assert!(status.get("delivery").is_none());
+    assert!(!h.path("inbox").exists());
+    assert!(!h.path("sparks.jsonl").exists());
+}
+
+#[test]
 fn malformed_controls_and_mixed_authority_fail_before_opening_the_database() {
     let h = Home::initialized();
     let valid = h.read(POLICY) + CONFIG;
@@ -75,13 +111,9 @@ fn malformed_controls_and_mixed_authority_fail_before_opening_the_database() {
         valid.replace("fake_writers = false", "fake_writers = true"),
         valid.clone() + "\nprogram = 'CANARY'",
         valid.clone() + "\n[harness]\nworkspace = '/tmp'\ncodex = '/bin/false'",
-        valid.clone()
-            + r#"
-[external]
-feeds = [{name = "local", namespace = "publisher"}]
-max_total_bytes = 65536
-max_items = 8
-signal_cap = 0.65"#,
+        valid.replace("fake_writers = false", "fake_writers = true") + FEED,
+        valid.clone() + FEED + "\n[harness]\nworkspace = '/tmp'\ncodex = '/bin/false'",
+        valid.clone() + FEED + "\nexternal_only = true",
     ] {
         h.write(POLICY, &invalid);
         assert!(

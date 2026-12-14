@@ -139,3 +139,62 @@ fn invalid_arguments_are_errors() {
         assert!(!sim(&pair).status.success(), "{pair:?}");
     }
 }
+
+#[test]
+fn mixed_controls_change_only_the_optional_observations() {
+    let args = [
+        "--scenario",
+        "mixed",
+        "--model",
+        "both",
+        "--seed",
+        "42",
+        "--json",
+    ];
+    let first = sim(&args);
+    let report = json(&first);
+    assert_eq!(first.stdout, sim(&args).stdout);
+    let runs = report["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 8);
+    let full = runs[6]["trace"].as_array().unwrap();
+    for (index, run) in runs.iter().enumerate() {
+        let (variant, feed, ram, useful, unmatched) = match index {
+            0 | 1 => ("memory_only", false, false, 1, 0),
+            2 | 3 => ("memory_feed", true, false, 2, 0),
+            4 | 5 => ("memory_ram", false, true, 2, 0),
+            6 => ("combined", true, true, 2, 1),
+            _ => ("combined", true, true, 3, 0),
+        };
+        assert_eq!(run["variant"], variant);
+        assert_eq!(
+            run["model"],
+            if index % 2 == 0 { "decay" } else { "kalman" }
+        );
+        assert_eq!(run["opportunities"], runs[0]["opportunities"]);
+        assert_eq!(run["metrics"]["idle_seconds"], 86400);
+        assert_eq!(run["metrics"]["useful"], useful);
+        assert_eq!(run["metrics"]["missed"], 3 - useful);
+        assert_eq!(run["metrics"]["unmatched"], unmatched);
+        assert_eq!(run["metrics"]["notifications"], 0);
+        let trace = run["trace"].as_array().unwrap();
+        assert_eq!(trace.len(), full.len());
+        for (step, all) in trace.iter().zip(full) {
+            for key in ["at", "policy", "edits", "feedback"] {
+                assert_eq!(step[key], all[key]);
+            }
+            let inputs = all["inputs"].as_array().unwrap().iter().filter(|i| {
+                match i["channel"].as_str().unwrap() {
+                    "memory" => true,
+                    "external" | "replay" => feed,
+                    "somatic" => ram,
+                    channel => panic!("unexpected channel {channel}"),
+                }
+            });
+            assert!(step["inputs"].as_array().unwrap().iter().eq(inputs));
+        }
+    }
+    assert_eq!(runs[6]["unmatched_delivery_times"], serde_json::json!([8]));
+    assert_eq!(runs[6]["missed"][0]["start"], 160);
+    assert_eq!(runs[6]["missed"][0]["emergency"], false);
+    assert_eq!(runs[2]["missed"][0]["emergency"], true);
+}

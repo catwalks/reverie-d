@@ -21,7 +21,7 @@ signal_cap = 0.65
 
 A name selects one file. A namespace identifies the system that assigns item IDs. Give two mirrors the same namespace only when their IDs refer to the same occurrences. Never let the document select its namespace. Use lowercase ASCII letters, digits, underscores and hyphens for both names. Publish complete snapshots by atomic replacement.
 
-This permission is for observation only. Feed configuration cannot be combined with [physical measurements](SOMATIC.md), fake writers or a harness in this milestone. External-only candidates remain blocked. A mixed proposal requires independent memory support under the usual gate. Even a winning proposal cannot issue a grant, change the budget, train the model, authorize an emergency or send a notification. `dry-run` retains its M2 meaning as a fresh memory-only preview. Use `daemon --once --json` to evaluate both channels and `status --json` to inspect the committed result.
+This permission is for observation only. Feed configuration can be [combined with physical measurements](MIXED.md). Keep fake writers and harnesses disabled. External-only candidates remain blocked. A feed needs independent memory or physical evidence selected for the same routine candidate. Even a winning proposal cannot issue a grant, change the budget, train the model, authorize an emergency or send a notification. `dry-run` retains its M2 meaning as a fresh memory-only preview. Use `daemon --once --json` to evaluate the authorized inputs and `status --json` to inspect the committed result.
 
 ## Feed profile
 
@@ -59,7 +59,7 @@ A known headline match withholds that memory fragment, including any explicit ca
 
 ## Storage and revocation
 
-The first successful feed scan upgrades [local SQLite storage](../crates/reverie-cli/src/observer/sources.sql) in the same transaction as the snapshot. Versions 1 and 2 become 3 and 4 respectively. Older binaries will reject the upgraded home. A prior coordinator keeps its budget, receipts and lease history. It cannot use feed observations for a claim.
+The first successful feed scan upgrades [local SQLite storage](../crates/reverie-cli/src/observer/sources.sql) in the same transaction as the snapshot. Versions 1 and 2 become 3 and 4 respectively for feeds alone. With physical observation the combined schema is version 5 or 6. Older binaries will reject the upgraded home. A prior coordinator keeps its budget, receipts and lease history. It cannot use feed observations for a claim.
 
 The database stores local serials, salted identity and title digests, optional link digests, channel, timing, approved card IDs and numeric measurements. Consent and the configured feed list have private configuration fingerprints. Source text, URLs, filenames and upstream IDs stay out of database rows, reports and exports. Treat this unencrypted state as private.
 

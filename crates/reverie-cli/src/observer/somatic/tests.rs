@@ -363,3 +363,5 @@ fn approved_sensor_gain_and_words_only_affect_routine_scoring() {
     assert_eq!(withdrawn.summary.activity.somatic, Some(Status::Unapproved));
     assert!(withdrawn.evidence.is_empty());
 }
+
+mod mixed;

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can run eight reference scenarios and an optional feed experiment, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
+Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can run eight reference scenarios and three optional channel experiments, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
 
 ## Try a read-only preview
 
@@ -33,6 +33,8 @@ The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has 
 To compare external observations with memory alone, try `cargo run --locked -- sim --scenario sources --model both --seed 42 --trace`. The [M6a guide](docs/SOURCES.md#try-two-local-mirrors) runs a local RSS and Atom example. Feed observation requires explicit permission and runs only with delivery disabled.
 
 To test sustained physical measurements without sampling the host, run `cargo run --locked -- sim --scenario somatic --model both --seed 42 --trace`. The [M6b guide](docs/SOMATIC.md) explains opt-in RAM observation, separate emergency thresholds and the difference between a proposal and a simulated grant.
+
+Run `cargo run --locked -- sim --scenario mixed --model both --seed 42` to compare memory alone, memory with feeds, memory with RAM and all three together. The [M6c results](docs/MIXED.md) show how an extra wake can use a slot needed later. The daemon can observe both optional sources together with separate permission for each. Delivery stays disabled.
 
 ## Exercise local delivery
 

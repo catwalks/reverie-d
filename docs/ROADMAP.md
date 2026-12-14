@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M6b are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
+**M1 through M6c are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -17,7 +17,7 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M5 · Implemented** | [Interactive wrapper, supervised Codex CLI and shadow report](HARNESS.md) | A cooperating interactive session and a background consumer can share one identity safely on one machine. |
 | **M6a · Implemented** | [External observation](SOURCES.md) | Bounded local RSS and Atom snapshots preserve publication time, channel and origin through replay. Delivery remains disabled. |
 | **M6b · Implemented** | [Direct RAM measurements](SOMATIC.md) | Separate emergency permission, freshness and duration are checked in observation. The simulator checks debits and debounce. |
-| **M6c · Planned** | Mixed-channel evaluation | Compare each channel independently and together against the same memory-only baseline. |
+| **M6c · Implemented** | [Mixed-channel evaluation](MIXED.md) | Compare memory alone, memory with each optional channel and all three together under identical owner limits. |
 | **M7 · Open** | Calibration on representative, consented activity | Compare useful wakes, misses, dismissals, human interruptions and cost against the memory-only baseline. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
@@ -54,7 +54,7 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M6b — Evaluate direct physical measurements.** [Physical observation](SOMATIC.md) samples an explicitly authorized RAM ratio. Routine card signals and direct emergency thresholds are evaluated separately. In `sim --scenario somatic` both models delivered two simulated emergencies only with sustained direct readings and permission. The [observer tests](../crates/reverie-cli/src/observer/somatic/tests.rs) use synthetic readings. Native host measurements and real-world calibration remain open.
 
-**M6c — Evaluate the combination.** Compare memory alone, memory with each optional source, and all three together. Reading a feed grants no permission to wake from external input alone. Text matching a sensor card cannot authorize an emergency. Compare against the same memory-only scenarios with each channel disabled.
+**M6c — Evaluate the combination.** [Four controls](MIXED.md) share one timeline and three labels in `sim --scenario mixed`. With both sources, decay spent the last routine slot on an unlabeled connection and missed a later memory pair. Kalman matched all three labels. The daemon accepts both sources together for observation only. External-only proposals stay blocked and only direct readings count toward emergency eligibility.
 
 **M7 — Measure usefulness.** Start with private, consented observation-only traces and review a sample of suppressed opportunities as well as delivered sparks. Keep labels independent of the gate. Compare against decay with the same owner limits and exposure time. Track notifications separately from private reflection. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
 

@@ -408,7 +408,11 @@ impl Lexicon {
             .candidates
             .iter()
             .find(|c| c.reason == Reason::Winner)?;
-        if cycle.evidence.iter().any(|t| t.channel != Channel::Memory) {
+        // Empty feeds, missing samples or pruning can leave only memory
+        // traces in an observation. The scan still has no delivery authority.
+        if cycle.mode == "observation_only"
+            || cycle.evidence.iter().any(|t| t.channel != Channel::Memory)
+        {
             return None;
         }
         let mut cards = vec![];

@@ -4,7 +4,7 @@
 
 **Observation only is the default.** This guide describes the M3 behavior with [fake writers](DELIVERY.md) disabled and no [harness](HARNESS.md) configured. The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
 
-The optional [external observation guide](SOURCES.md) adds bounded local RSS and Atom snapshots to these commands. Feed evidence uses publication time and a separate signal cap. [Physical observation](SOMATIC.md) can instead sample one direct RAM metric. Either option requires separate consent and is available only with delivery disabled.
+The optional [external observation guide](SOURCES.md) adds bounded local RSS and Atom snapshots to these commands. Feed evidence uses publication time and a separate signal cap. [Physical observation](SOMATIC.md) samples one direct RAM metric. Enable either source or [both together](MIXED.md) with separate owner consent for each. Both require delivery to be disabled.
 
 ## Try it
 

@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::gate::{Decision, FeedbackStatus, Gate, Outcome, Reason};
 use crate::model::{DAY, Model, PARAMETERS, Parameters};
 pub use crate::scenarios::SCENARIOS;
-use crate::scenarios::{BACKUP, Case, HEAT, Id, RESUME, fixtures};
+use crate::scenarios::{BACKUP, CACHE, Case, HEAT, Id, RAM, RESUME, fixtures};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Opportunity {
@@ -13,6 +13,9 @@ pub struct Opportunity {
     pub cards: Vec<Id>,
     pub start: u64,
     pub end: u64,
+    /// A label can require a specific grant type when the same cards compete.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emergency: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,6 +63,7 @@ impl Run {
                         && (label.start..=label.end).contains(&w.at)
                         && label.issue == w.issue
                         && label.cards == w.cards
+                        && label.emergency.is_none_or(|e| e == w.emergency)
                 });
             if let Some(w) = found {
                 consumed.insert(w.at);
@@ -307,6 +311,48 @@ fn verify(c: &Case, trace: &[Decision<'static>], model: Model, end: u64) -> Resu
                         .all(|s| s.channel == crate::Channel::External)
                     && candidate(RESUME).is_some_and(|c| c.reason == Reason::ExternalOnly)
             }
+            ("memory_feed" | "combined", 4) => {
+                let evidence = &d.state[RESUME].evidence;
+                evidence.len() == 1
+                    && evidence[0].at == 2
+                    && evidence[0].channel == crate::Channel::External
+                    && candidate(RESUME).is_some_and(|c| c.reason == Reason::ExternalOnly)
+            }
+            ("combined", 8) => {
+                d.candidates.iter().any(|c| {
+                    c.cards == [CACHE, RAM]
+                        && c.origins == ["cache", "headline", "low"]
+                        && c.reason
+                            == if decay {
+                                Reason::Winner
+                            } else {
+                                Reason::BelowThreshold
+                            }
+                }) && d.budget_used.routine == if decay { 2 } else { 1 }
+            }
+            ("memory_feed", 84) => {
+                candidate(RAM).is_some_and(|c| c.reason == Reason::ExternalOnly)
+                    && emergency.is_some_and(|c| {
+                        c.origins.is_empty() && c.reason == Reason::InsufficientReadings
+                    })
+            }
+            ("memory_ram" | "combined", 84) => {
+                emergency.is_some_and(|c| c.origins == ["high-a", "high-b", "high-c"])
+                    && d.winner.as_ref().is_some_and(|w| {
+                        w.refs.len() == 3
+                            && w.refs.iter().all(|r| r.channel == crate::Channel::Somatic)
+                    })
+                    && d.budget_used.emergency == 1
+            }
+            ("combined", 160) => pair.is_some_and(|c| {
+                c.score >= d.threshold
+                    && c.reason
+                        == if decay {
+                            Reason::DailyBudget
+                        } else {
+                            Reason::Winner
+                        }
+            }),
             ("text_only", t) => emergency.is_some_and(|c| {
                 c.origins.is_empty()
                     && c.reason
@@ -390,6 +436,36 @@ fn verify(c: &Case, trace: &[Decision<'static>], model: Model, end: u64) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_more_routine_slot_recovers_the_late_memory_pair() {
+        let mut c = fixtures("mixed")
+            .unwrap()
+            .into_iter()
+            .find(|c| c.variant == "combined")
+            .unwrap();
+        let original = replay(&c, Model::Decay, c.duration, false).unwrap();
+        for step in c.steps.values_mut() {
+            if let Some(p) = &mut step.policy {
+                p.daily_limit = Some(3);
+            }
+        }
+        let extra = replay(&c, Model::Decay, c.duration, false).unwrap();
+        for (before, after) in original.trace.iter().zip(&extra.trace) {
+            assert_eq!(before.state, after.state);
+            if before.at < 160 {
+                assert_eq!(before.winner, after.winner);
+            }
+        }
+        let last = extra.trace.last().unwrap();
+        assert!(original.trace.last().unwrap().winner.is_none());
+        assert_eq!(last.at, 160);
+        assert_eq!(last.winner.as_ref().unwrap().cards, [RESUME, BACKUP]);
+        assert_eq!(
+            (last.budget_used.routine, last.budget_used.emergency),
+            (3, 1)
+        );
+    }
 
     #[test]
     fn all_scenarios_pass_under_both_models() {

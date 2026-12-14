@@ -24,7 +24,7 @@ Both estimators gave these results at seed 42 with default horizons on Linux x86
 
 ## Authorize a measurement
 
-Only add the following table to `consent.toml` if the machine owner wants this metric collected and stored. Use a disposable home initialized with `reverie init --seed 42`. The stock `somatic/strain` card is sufficient. M6b accepts authorized memory alongside the metric. Keep `[external]`, fake writers and the supervised harness disabled for this experiment.
+Only add the following table to `consent.toml` if the machine owner wants this metric collected and stored. Use a disposable home initialized with `reverie init --seed 42`. The stock `somatic/strain` card is sufficient. The observer accepts authorized memory and [optional feed snapshots](MIXED.md) alongside the metric. Keep fake writers and the supervised harness disabled.
 
 ```toml
 [somatic]
@@ -36,7 +36,7 @@ signal_cap = 0.40
 
 The four fields are required. The metric is fixed to `memory_used_ratio`. The card must be approved with `kind: somatic` for the sampler to run. A card or note alone cannot start collection. The [adapter](../crates/reverie-cli/src/observer/somatic.rs) requests only RAM statistics from `sysinfo` once per poll. It accepts no paths, commands, plugin readings or environment overrides.
 
-The ratio is `(total − available) / total` using OS-reported physical memory. It describes the OS view, which can vary across hosts and virtual machines. It does not predict an imminent failure. Zero total, zero available, available greater than total or failure to obtain a reading yields `unavailable`. The observer skips this source, breaks continuity and continues evaluating memory. No previous number is substituted.
+The ratio is `(total − available) / total` using OS-reported physical memory. It describes the OS view, which can vary across hosts and virtual machines. It does not predict an imminent failure. Zero total, zero available, available greater than total or failure to obtain a reading yields `unavailable`. The observer skips this source, breaks continuity and continues evaluating other authorized inputs. No previous number is substituted.
 
 For routine scoring, both `above` and `signal_cap` are finite fractions from 0 to 1. A ratio strictly above `above` supplies a signal of `min(signal_cap, ratio × gain)`. The gain defaults to 1 when the approved card has no sensor declarations. If declarations exist, take the highest gain among matching metric rules whose own `above` is also strictly exceeded. With no applicable rule the gain is zero. Signals of zero add no routine evidence. Multiple rules never supply multiple origins. The cap limits each pulse. Repeated independent measurements can still accumulate through the [ordinary decay model](SIMULATION.md#reference-model-for-the-experiment).
 
@@ -63,13 +63,13 @@ waive_quiet = false
 | `daily_limit` | Separate grant budget from 0 to 8. Zero blocks every emergency proposal. |
 | `waive_quiet` | Optional, defaults to false. Only overrides quiet hours for a qualifying emergency. |
 
-Use at least two trace slots. Allow enough room for the entire run alongside memory traces. At the default 60-second interval the example needs at least three uninterrupted readings. Pruning can remove the start of a run. This delays eligibility.
+Use at least two trace slots. Allow enough room for the entire run alongside memory and feed traces. At the default 60-second interval the example needs at least three uninterrupted readings. Pruning can remove the start of a run. This delays eligibility.
 
 The [shared gate](../crates/reverie-core/src/gate.rs) checks the direct series independently of the strongest conceptual observation. A low reading breaks the run even when its routine signal is zero. The gate uses elapsed monotonic seconds for duration. A gap beyond the freshness limit on either clock breaks continuity. A restart, a resume, a backward clock adjustment, a missing measurement, a non-advancing tick or a change to consent or approvals starts a new series. No catch-up measurements are made.
 
 An eligible emergency takes priority over routine candidates. Pause, grace and the absolute cap still apply. The shared gate also blocks a busy or uncertain writer. The routine daily budget and routine cooldown cannot spend or disable the separate emergency budget.
 
-**Only the simulator makes grants in M6b.** The daemon evaluates a zero-spend history. Repeated eligible polls can each report a proposal. No debounce starts and no budget is spent from observation or status reads. The simulator exercises actual debits and debounce against its virtual deliveries.
+**Only the simulator makes emergency grants.** The daemon evaluates a zero-spend history. Repeated eligible polls can each report a proposal. No debounce starts and no budget is spent from observation or status reads. The simulator exercises actual debits and debounce against its virtual deliveries.
 
 ## Inspect and revoke
 

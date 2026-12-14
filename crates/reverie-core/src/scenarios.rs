@@ -7,7 +7,7 @@ use crate::model::{DAY, Model};
 use crate::simulation::Opportunity;
 
 pub type Id = &'static str;
-pub const SCENARIOS: [&str; 10] = [
+pub const SCENARIOS: [&str; 11] = [
     "silence",
     "resume",
     "echo",
@@ -18,10 +18,13 @@ pub const SCENARIOS: [&str; 10] = [
     "policy",
     "sources",
     "somatic",
+    "mixed",
 ];
 pub const BACKUP: Id = "loops/backup";
 pub const RESUME: Id = "jobs/resume";
 pub const HEAT: Id = "somatic/strain";
+pub const RAM: Id = "somatic/ram";
+pub const CACHE: Id = "loops/cache";
 
 pub struct Expected {
     pub at: u64,
@@ -66,6 +69,9 @@ impl Case {
         self.at(t).feedback.push((delivery, outcome));
     }
     fn label(&mut self, t: u64, issue: Id, cards: &[Id]) {
+        self.label_for(t, issue, cards, None);
+    }
+    fn label_for(&mut self, t: u64, issue: Id, cards: &[Id], emergency: Option<bool>) {
         let mut cards = cards.to_vec();
         cards.sort();
         self.labels.push(Opportunity {
@@ -73,6 +79,7 @@ impl Case {
             cards,
             start: t,
             end: t,
+            emergency,
         });
     }
     fn expect(&mut self, t: u64, cards: &[Id]) {
@@ -98,6 +105,8 @@ pub fn card(id: Id) -> Card<'static> {
             "Scheduled work can cross a suspend/resume boundary.",
         ),
         HEAT => (Kind::Concept, "Check sustained thermal strain."),
+        RAM => (Kind::Concept, "Check physical RAM use."),
+        CACHE => (Kind::OpenLoop, "Is the cache growing?"),
         _ if id.starts_with("epistemic/") || id.starts_with("somatic/") => (Kind::Fallback, id),
         _ => (Kind::Concept, id),
     };
@@ -144,6 +153,7 @@ pub fn fixtures(name: &str) -> Result<Vec<Case>, String> {
         "echo" => vec![echo()],
         "sources" => sources(),
         "somatic" => somatic(),
+        "mixed" => mixed(),
         "competition" => {
             let mut c = Case::new("ordered", &["familiar", "fresh"]);
             c.initial = vec![("familiar", 0.90, 0.75), ("fresh", 0.80, 0.0)];
@@ -344,6 +354,109 @@ fn somatic() -> Vec<Case> {
         });
     }
     vec![text, observed, authorized]
+}
+
+// One timeline and one set of labels for the four source combinations.
+// Filtering removes observations, never decision times, cards or policy.
+fn mixed() -> Vec<Case> {
+    let base = Policy {
+        daily_limit: Some(2),
+        emergency: Some(Emergency {
+            metric_card: RAM,
+            minimum: 0.90,
+            sustain_s: 4,
+            freshness_s: 3,
+            debounce_s: 6,
+            daily_limit: 1,
+            waive_quiet: false,
+        }),
+        ..Policy::default()
+    };
+    let reading = |id, ratio| Observation {
+        channel: Channel::Somatic,
+        ..memory(RAM, id, ratio)
+    };
+    let events = [
+        (0, memory(BACKUP, "question", 0.65)),
+        (2, external(RESUME, "bulletin", 0.65)),
+        (4, external(RESUME, "bulletin", 0.65)),
+        (4, replay(RESUME, "bulletin")),
+        // An unlabeled connection can compete for the last routine slot.
+        (6, memory(CACHE, "cache", 0.40)),
+        (6, external(RAM, "headline", 0.40)),
+        (8, reading("low", 0.40)),
+        // High activation from headlines alone must not become an emergency.
+        (80, external(RAM, "notice-a", 0.65)),
+        (80, reading("high-a", 0.95)),
+        (82, external(RAM, "notice-b", 0.65)),
+        (82, reading("high-b", 0.95)),
+        (84, external(RAM, "notice-c", 0.65)),
+        (84, reading("high-c", 0.95)),
+        // New independent local evidence, after all earlier inputs expired.
+        (160, memory(BACKUP, "new-question", 0.65)),
+        (160, memory(RESUME, "local-clue", 0.65)),
+    ];
+    let mut cases = vec![];
+    for (variant, feed, ram) in [
+        ("memory_only", false, false),
+        ("memory_feed", true, false),
+        ("memory_ram", false, true),
+        ("combined", true, true),
+    ] {
+        let mut c = Case::new(variant, &[BACKUP, RESUME, CACHE, RAM]);
+        c.edges = vec![Edit::Relate(BACKUP, RESUME), Edit::Relate(CACHE, RAM)];
+        c.at(0).policy = Some(base);
+        c.at(80).policy = Some(Policy {
+            quiet: true,
+            ..base
+        });
+        c.at(84).policy = Some(base);
+        for (at, mut event) in events {
+            let step = c.at(at);
+            let enabled = match event.channel {
+                Channel::Memory => true,
+                Channel::External | Channel::Replay => feed,
+                Channel::Somatic => ram,
+            };
+            if enabled {
+                // The duplicate and echo share the original deadline.
+                let published = if event.origin == "bulletin" { 2 } else { at };
+                event.expires = Some(published + 60);
+                step.observations.push(event);
+            }
+        }
+        c.label_for(2, BACKUP, &[BACKUP, RESUME], Some(false));
+        c.label_for(84, RAM, &[RAM], Some(true));
+        c.label_for(160, BACKUP, &[BACKUP, RESUME], Some(false));
+
+        if feed {
+            c.expect(2, &[BACKUP, RESUME]);
+        }
+        if feed && ram {
+            c.expected.push(Expected {
+                at: 8,
+                cards: vec![CACHE, RAM],
+                emergency: false,
+                model: Some(Model::Decay),
+            });
+        }
+        if ram {
+            c.expected.push(Expected {
+                at: 84,
+                cards: vec![RAM],
+                emergency: true,
+                model: None,
+            });
+        }
+        c.expected.push(Expected {
+            at: 160,
+            cards: vec![RESUME, BACKUP],
+            emergency: false,
+            model: (feed && ram).then_some(Model::Kalman),
+        });
+        cases.push(c);
+    }
+    cases
 }
 
 fn feedback() -> Case {

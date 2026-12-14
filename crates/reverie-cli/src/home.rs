@@ -228,7 +228,6 @@ fn policy(home: &Dir) -> io::Result<Consent> {
     }
     if let Some(physical) = &consent.somatic
         && (consent.delivery.enabled()
-            || consent.external.is_some()
             || !consent.observation.valid()
             || !physical.valid(consent.observation))
     {
