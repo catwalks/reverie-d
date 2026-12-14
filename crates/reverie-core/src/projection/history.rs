@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::somatic;
 use super::sources::{FeedBatch, FeedStats, Occurrence};
 use super::{Blocks, Counts, Decision, Error, Lexicon, OpaqueRef, Rule, Score, markdown, matching};
 use crate::delivery::Frame;
-use crate::evidence::Observation;
+use crate::evidence::{Observation, Support};
 use crate::{Channel, DAY, Model, Reason};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -160,12 +161,14 @@ pub struct History {
     pub serial: u64,
     pub origins: BTreeMap<Fingerprint, Origin>,
     pub external: BTreeMap<Fingerprint, Occurrence>,
+    pub samples: Vec<somatic::Sample>,
     pub suppress_unknown_until: u64,
 }
 
 pub struct Scan<'a> {
     pub notes: &'a [String],
     pub feeds: Option<&'a FeedBatch>,
+    pub somatic: Option<(&'a somatic::Policy, Option<f64>)>,
     pub max_fragments: usize,
     pub signal_cap: f64,
     pub blocks: Blocks,
@@ -186,6 +189,8 @@ pub struct Activity {
     pub suppressed: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<FeedStats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub somatic: Option<somatic::Status>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -198,6 +203,8 @@ pub struct Summary {
     pub rejected: usize,
     pub rejection_reasons: BTreeMap<Reason, usize>,
     pub proposed_score: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proposed_emergency: bool,
 }
 
 /// Replay always uses the original channel, including for a mirrored item.
@@ -213,6 +220,8 @@ pub struct Trace {
     pub signal: f64,
     pub valence: f64,
     pub selected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<somatic::Sample>,
     #[serde(skip)]
     pub(super) first_observation: bool,
 }
@@ -237,6 +246,7 @@ impl Trace {
             signal,
             valence,
             selected: false,
+            sample: None,
             first_observation: false,
         }
     }
@@ -307,7 +317,7 @@ impl History {
         reading: Reading,
     ) -> Result<Cycle, Error> {
         let clock = Clock::advance(self.clock, reading, scan.limits);
-        self.observe_at(lexicon, scan, clock, None)
+        self.observe_at(lexicon, scan, clock, reading.elapsed, None)
     }
 
     pub fn observe_at(
@@ -315,12 +325,15 @@ impl History {
         lexicon: &Lexicon,
         scan: Scan<'_>,
         clock: Clock,
+        elapsed: Option<u64>,
         frame: Option<&Frame>,
     ) -> Result<Cycle, Error> {
         if self.clock.is_some_and(|last| clock.at < last.at) {
             return Err(Error::InvalidHistory);
         }
-        if frame.is_some() && scan.feeds.is_some() {
+        if (frame.is_some() && (scan.feeds.is_some() || scan.somatic.is_some()))
+            || (scan.somatic.is_some() && scan.feeds.is_some())
+        {
             return Err(Error::InvalidLimits);
         }
         if !scan.limits.valid()
@@ -337,6 +350,12 @@ impl History {
         let mut activity = Activity::default();
         let matcher = matching::Matcher::new(lexicon);
         let mut external = self.project_feeds(&scan, clock, lexicon, &matcher, &mut counts)?;
+        if let Some((policy, ratio)) = scan.somatic {
+            activity.somatic =
+                Some(self.measure(lexicon, policy, ratio, clock, elapsed, scan.limits)?);
+        } else {
+            self.samples.clear();
+        }
         let prior_serial = self.serial;
         let mut absent = std::mem::take(&mut self.origins);
         let mut pending = vec![];
@@ -431,6 +450,11 @@ impl History {
                 }
             }
         }
+        if let Some((policy, _)) = scan.somatic {
+            for &sample in &self.samples {
+                traces.push(lexicon.physical_trace(policy, sample)?);
+            }
+        }
         // Retain recent measurements, strongest first within a timestamp.
         traces.sort_by(|a, b| {
             b.at.cmp(&a.at)
@@ -440,6 +464,10 @@ impl History {
         });
         activity.pruned = traces.len().saturating_sub(scan.limits.max_traces);
         traces.truncate(scan.limits.max_traces);
+        if !self.samples.is_empty() {
+            let retained = traces.iter().filter(|t| t.sample.is_some()).count();
+            self.samples.drain(..self.samples.len() - retained);
+        }
         self.clock = Some(clock);
         lexicon.replay(
             traces,
@@ -448,6 +476,7 @@ impl History {
             Caps {
                 memory: scan.signal_cap,
                 external: scan.feeds.map(|f| f.signal_cap),
+                somatic: scan.somatic.map(|(policy, _)| policy),
             },
             (counts, activity),
             frame,
@@ -489,7 +518,8 @@ impl History {
     }
 }
 
-pub struct Caps {
+pub struct Caps<'a> {
+    pub somatic: Option<&'a somatic::Policy>,
     pub memory: f64,
     pub external: Option<f64>,
 }
@@ -502,15 +532,24 @@ impl Lexicon {
         mut traces: Vec<Trace>,
         clock: Clock,
         blocks: Blocks,
-        caps: Caps,
+        caps: Caps<'_>,
         (mut counts, activity): (Counts, Activity),
         frame: Option<&Frame>,
     ) -> Result<Cycle, Error> {
         counts.inactive_edges = 0;
         let mut gate = self.gate(blocks, &mut counts)?;
         gate.policy.grace_until = clock.grace_until;
+        if let Some(policy) = caps.somatic {
+            if frame.is_some() || caps.external.is_some() {
+                return Err(Error::InvalidHistory);
+            }
+            if self.permits_metric(policy) {
+                gate.policy.emergency = policy.rule();
+            }
+        }
         traces.sort_by(|a, b| (a.at, a.id, &a.card).cmp(&(b.at, b.id, &b.card)));
         let mut seen = BTreeSet::new();
+        let direct = direct_stream(&traces, clock, caps.somatic, activity.somatic)?;
         for group in traces.chunk_by(|a, b| a.at == b.at) {
             gate.advance(group[0].at)
                 .map_err(|_| Error::InvalidHistory)?;
@@ -519,6 +558,7 @@ impl Lexicon {
                 let card = self.cards.get(&trace.card).ok_or(Error::InvalidHistory)?;
                 let cap = match trace.channel {
                     Channel::Memory => caps.memory,
+                    Channel::Somatic => caps.somatic.ok_or(Error::InvalidHistory)?.signal_cap,
                     Channel::External if frame.is_none() => {
                         caps.external.ok_or(Error::InvalidHistory)?
                     }
@@ -527,11 +567,15 @@ impl Lexicon {
                 if trace.id == 0
                     || trace.at > clock.at
                     || trace.expires <= clock.at
-                    || !(trace.signal > 0.0 && trace.signal <= cap)
+                    || !(0.0..=cap).contains(&trace.signal)
+                    || (trace.signal == 0.0 && trace.channel != Channel::Somatic)
                     || trace.valence != card.header.valence
                     || !seen.insert((trace.id, &trace.card))
                 {
                     return Err(Error::InvalidHistory);
+                }
+                if trace.signal == 0.0 {
+                    continue;
                 }
                 batch.push(Observation {
                     card: &trace.card,
@@ -548,17 +592,21 @@ impl Lexicon {
         if let Some(frame) = frame {
             gate.restore(frame);
         }
-        let evaluation = gate.evaluate().map_err(|_| Error::Gate)?;
+        let evaluation = gate
+            .evaluate_with_readings(Some(&direct))
+            .map_err(|_| Error::Gate)?;
         let candidates: Vec<_> = evaluation
             .candidates
             .iter()
             .map(Score::from_candidate)
             .collect();
-        let inputs = counts.files + usize::from(caps.external.is_some());
+        let inputs = counts.files + usize::from(caps.external.is_some() || caps.somatic.is_some());
         let decision = Decision::classify(
             &candidates,
             inputs,
-            caps.memory.max(caps.external.unwrap_or_default()),
+            caps.memory
+                .max(caps.external.unwrap_or_default())
+                .max(caps.somatic.map_or(0.0, |p| p.signal_cap)),
         );
         let mut rejection_reasons = BTreeMap::new();
         for candidate in &candidates {
@@ -575,6 +623,7 @@ impl Lexicon {
             rejected: rejection_reasons.values().sum(),
             rejection_reasons,
             proposed_score: evaluation.proposal().map(|c| c.score),
+            proposed_emergency: evaluation.proposal().is_some_and(|c| c.emergency),
         };
         let threshold = evaluation.threshold;
         let activations = evaluation
@@ -610,4 +659,56 @@ impl Lexicon {
             candidates,
         })
     }
+}
+
+// Anchor the last direct reading at the decision, then use only monotonic
+// differences to measure duration. Wall-clock advances cannot add sustain time.
+fn direct_stream<'a>(
+    traces: &'a [Trace],
+    clock: Clock,
+    policy: Option<&somatic::Policy>,
+    status: Option<somatic::Status>,
+) -> Result<Vec<Support<'a>>, Error> {
+    if policy.is_some() != status.is_some() {
+        return Err(Error::InvalidHistory);
+    }
+    let mut readings = Vec::new();
+    let mut newer: Option<somatic::Sample> = None;
+    let mut at = clock.at;
+    for t in traces.iter().rev() {
+        if (t.channel == Channel::Somatic) != t.sample.is_some() {
+            return Err(Error::InvalidHistory);
+        }
+        let Some(s) = t.sample else { continue };
+        if status != Some(somatic::Status::Sampled)
+            || policy.is_none_or(|p| p.card != t.card)
+            || (t.id, t.at, t.expires) != (s.id, s.at, s.expires)
+            || !(0.0..=1.0).contains(&s.ratio)
+        {
+            return Err(Error::InvalidHistory);
+        }
+        if let Some(next) = newer {
+            if next.tick <= s.tick
+                || next.at <= s.at
+                || next.id <= s.id
+                || next.tick - s.tick > next.at - s.at
+            {
+                return Err(Error::InvalidHistory);
+            }
+            at -= next.tick - s.tick;
+        } else if s.at != clock.at {
+            return Err(Error::InvalidHistory);
+        }
+        readings.push(Support {
+            origin: t.origin.as_str(),
+            at,
+            channel: Channel::Somatic,
+            signal: s.ratio,
+            expires: Some(s.expires),
+            initial: false,
+        });
+        newer = Some(s);
+    }
+    readings.reverse();
+    Ok(readings)
 }

@@ -32,6 +32,8 @@ The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has 
 
 To compare external observations with memory alone, try `cargo run --locked -- sim --scenario sources --model both --seed 42 --trace`. The [M6a guide](docs/SOURCES.md#try-two-local-mirrors) runs a local RSS and Atom example. Feed observation requires explicit permission and runs only with delivery disabled.
 
+To test sustained physical measurements without sampling the host, run `cargo run --locked -- sim --scenario somatic --model both --seed 42 --trace`. The [M6b guide](docs/SOMATIC.md) explains opt-in RAM observation, separate emergency thresholds and the difference between a proposal and a simulated grant.
+
 ## Exercise local delivery
 
 The [M4 guide](docs/DELIVERY.md) walks through a grant, a feedback retry and recovery from an uncertain writer in a disposable home. The coordinator shares one writer slot across interactive, manual, subscriber, inbox and hook stand-ins. It never runs a real hook or sends a notification.

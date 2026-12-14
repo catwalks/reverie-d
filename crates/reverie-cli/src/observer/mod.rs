@@ -1,6 +1,7 @@
 //! One foreground observer. Writers are an explicit owner opt-in.
 pub(crate) mod delivery;
 mod shadow;
+mod somatic;
 mod store;
 pub(crate) use shadow::Shadow;
 
@@ -52,13 +53,21 @@ fn running(home: &Location) -> io::Result<bool> {
     }
 }
 
-fn poll(location: &Location, reading: Reading) -> io::Result<(Cycle, u64)> {
+fn poll(
+    location: &Location,
+    read_clock: impl FnOnce() -> io::Result<Reading>,
+    sample: impl FnOnce(reverie_core::projection::somatic::Metric) -> Option<f64>,
+) -> io::Result<(Cycle, u64)> {
     let owner = home::authority(location)?;
     if owner.delivery().enabled() {
         return Err(io::Error::other("delivery_mode_changed (restart daemon)"));
     }
     let notes = owner.notes(location)?;
-    let cycle = store::observe(location, &owner, &notes, reading)?;
+    let ratio = owner
+        .somatic()
+        .filter(|policy| owner.cards.permits_metric(policy))
+        .and_then(|policy| sample(policy.metric));
+    let cycle = store::observe(location, &owner, &notes, read_clock()?, ratio)?;
     Ok((cycle, owner.limits().interval_s))
 }
 
@@ -72,15 +81,21 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
     let start = Instant::now();
     let mut previous = None;
     loop {
-        let tick = start.elapsed().as_secs();
-        let reading = Reading {
-            wall: wall()?,
-            elapsed: previous.map(|then| tick - then),
-        };
+        let mut tick = 0;
         let before = Instant::now();
         let mut result = None;
         let allocations = allocation_counter::measure(|| {
-            result = Some(poll(&location, reading));
+            result = Some(poll(
+                &location,
+                || {
+                    tick = start.elapsed().as_secs();
+                    Ok(Reading {
+                        wall: wall()?,
+                        elapsed: previous.map(|then| tick - then),
+                    })
+                },
+                somatic::read,
+            ));
         });
         let (cycle, interval) = result.unwrap()?;
         eprintln!(
@@ -122,6 +137,9 @@ fn line(out: &mut impl Write, s: &Summary) -> io::Result<()> {
         s.proposed_score
             .map_or_else(|| "-".into(), |v| format!("{v:.3}"))
     )?;
+    if s.proposed_emergency {
+        write!(out, " proposed_emergency=true")?;
+    }
     for (reason, count) in &s.rejection_reasons {
         write!(out, " {}={count}", preview::label(reason))?;
     }
@@ -153,6 +171,9 @@ fn show(out: &mut impl Write, c: &Cycle) -> io::Result<()> {
         a.pruned,
         a.suppressed
     )?;
+    if let Some(status) = a.somatic {
+        writeln!(out, "somatic memory_used_ratio={}", preview::label(status))?;
+    }
     if let Some(f) = &a.external {
         writeln!(
             out,
@@ -164,6 +185,9 @@ fn show(out: &mut impl Write, c: &Cycle) -> io::Result<()> {
         writeln!(out, "grace_remaining={}s", s.clock.grace_until - s.clock.at)?;
     }
     for e in &c.evidence {
+        if let Some(sample) = e.sample {
+            write!(out, "ratio={:.4} ", sample.ratio)?;
+        }
         writeln!(
             out,
             "{}  {}  {}@{}  age={}s signal={:.3} selected={}",

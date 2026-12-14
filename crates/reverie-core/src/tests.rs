@@ -289,3 +289,26 @@ fn feedback_recovery_and_unlabeled_wakes_have_separate_metrics() {
     let lexicon = run("lexicon", Model::Decay, 0, None).unwrap().remove(0);
     assert_eq!(lexicon.metrics.notifications, 0);
 }
+
+#[test]
+fn a_new_budget_day_does_not_bypass_debounce_or_reuse_a_granted_sample() {
+    let mut g = gate(Model::Decay);
+    g.policy = sensor_policy();
+    let rule = g.policy.emergency.as_mut().unwrap();
+    rule.daily_limit = 1;
+    rule.debounce_s = 5;
+    rule.freshness_s = 10;
+    g.decide(DAY - 5, inputs(vec![sensor("a", 0.9)])).unwrap();
+    let first = g.decide(DAY - 1, inputs(vec![sensor("b", 0.9)])).unwrap();
+    assert!(first.winner.unwrap().emergency);
+    let rollover = g.decide(DAY, Batch::default()).unwrap();
+    assert_eq!(rollover.budget_used.emergency, 0);
+    assert_eq!(rollover.candidates[0].reason, Reason::Debounce);
+    let replay = g.decide(DAY + 4, inputs(vec![sensor("b", 0.99)])).unwrap();
+    assert_eq!(replay.inputs[0].admission, Admission::Duplicate);
+    assert_eq!(replay.candidates[0].reason, Reason::InsufficientReadings);
+    let fresh = g.decide(DAY + 5, inputs(vec![sensor("c", 0.9)])).unwrap();
+    assert!(fresh.winner.unwrap().emergency);
+    assert_eq!(fresh.budget_used.emergency, 1);
+    assert_eq!(fresh.budget_used.routine, 0);
+}

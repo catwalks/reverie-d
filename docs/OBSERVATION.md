@@ -4,7 +4,7 @@
 
 **Observation only is the default.** This guide describes the M3 behavior with [fake writers](DELIVERY.md) disabled and no [harness](HARNESS.md) configured. The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
 
-The optional [external observation guide](SOURCES.md) adds bounded local RSS and Atom snapshots to these commands. Feed evidence uses publication time and a separate signal cap.
+The optional [external observation guide](SOURCES.md) adds bounded local RSS and Atom snapshots to these commands. Feed evidence uses publication time and a separate signal cap. [Physical observation](SOMATIC.md) can instead sample one direct RAM metric. Either option requires separate consent and is available only with delivery disabled.
 
 ## Try it
 
@@ -80,7 +80,7 @@ Deletion removes support on the next scan. To avoid counting reappearing copies 
 
 The [recurrence experiment](RECURRENCE.md) shows why timing matters. After deletion, an absent scan at the original deadline can discard the record. If the next scan instead sees the fragment back, the expired record can still retire it in place. Under high churn, suppression can also hide an unrelated new fragment. A first-seen timestamp records what the observer can establish from its retained history.
 
-Pruning runs on successful scans. A stopped daemon leaves the last database on disk. To clear current evidence and private identities, set `roots = []`, remove `[external]` if present and run one successful scan. Bounded, anonymous decision summaries expire independently. SQLite can retain allocated free pages.
+Pruning runs on successful scans. A stopped daemon leaves the last database on disk. To clear current evidence and private identities, set `roots = []`, remove any `[external]`, `[somatic]` and `[somatic.emergency]` tables and run one successful scan. Bounded, anonymous decision summaries expire independently. SQLite can retain allocated free pages.
 
 ## Verification and cost
 

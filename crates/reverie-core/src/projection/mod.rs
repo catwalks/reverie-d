@@ -6,6 +6,7 @@ mod card;
 pub mod history;
 mod markdown;
 mod matching;
+pub mod somatic;
 pub mod sources;
 
 use serde::{Deserialize, Serialize, Serializer};
@@ -115,6 +116,8 @@ pub struct Match {
 pub struct Score {
     #[serde(skip)]
     pub issue: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub emergency: bool,
     pub cards: Vec<String>,
     pub origins: Vec<OpaqueRef>,
     pub mean_activation: f64,
@@ -138,6 +141,7 @@ impl Score {
     fn from_candidate(c: &Candidate<'_>) -> Self {
         Self {
             issue: c.issue.to_owned(),
+            emergency: c.emergency,
             cards: c.cards.iter().map(|s| s.to_string()).collect(),
             origins: c.origins.iter().map(|s| OpaqueRef(s.to_string())).collect(),
             mean_activation: c.mean_activation,

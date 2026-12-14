@@ -21,7 +21,7 @@ signal_cap = 0.65
 
 A name selects one file. A namespace identifies the system that assigns item IDs. Give two mirrors the same namespace only when their IDs refer to the same occurrences. Never let the document select its namespace. Use lowercase ASCII letters, digits, underscores and hyphens for both names. Publish complete snapshots by atomic replacement.
 
-This permission is for observation only. Feed configuration cannot be combined with fake writers or a harness. External-only candidates remain blocked. A mixed proposal requires independent memory support under the usual gate. Even a winning proposal cannot issue a grant, change the budget, train the model, authorize an emergency or send a notification. `dry-run` retains its M2 meaning as a fresh memory-only preview. Use `daemon --once --json` to evaluate both channels and `status --json` to inspect the committed result.
+This permission is for observation only. Feed configuration cannot be combined with [physical measurements](SOMATIC.md), fake writers or a harness in this milestone. External-only candidates remain blocked. A mixed proposal requires independent memory support under the usual gate. Even a winning proposal cannot issue a grant, change the budget, train the model, authorize an emergency or send a notification. `dry-run` retains its M2 meaning as a fresh memory-only preview. Use `daemon --once --json` to evaluate both channels and `status --json` to inspect the committed result.
 
 ## Feed profile
 

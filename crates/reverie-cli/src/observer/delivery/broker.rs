@@ -390,7 +390,15 @@ pub(super) fn transact(
         let notes = owner
             .notes(location)
             .map_err(|_| Failure("incomplete_scan"))?;
-        let cycle = store::scan(&tx, location, &owner, &notes, reading, Some((clock, frame)))?;
+        let cycle = store::scan(
+            &tx,
+            location,
+            &owner,
+            &notes,
+            reading,
+            Some((clock, frame)),
+            None,
+        )?;
         tx.execute(
             "UPDATE coordinator SET frame=?",
             [serde_json::to_string(frame)?],

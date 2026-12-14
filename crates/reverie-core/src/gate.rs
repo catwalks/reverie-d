@@ -388,11 +388,15 @@ impl<'a> Gate<'a> {
 
     // Inspect the original sensor stream independently of the strongest
     // conceptual observation. An external match must never mask a reading.
-    fn sustained_samples(&self, rule: Emergency<'a>) -> Vec<Support<'a>> {
+    fn sustained_samples(
+        &self,
+        rule: Emergency<'a>,
+        readings: Option<&[Support<'a>]>,
+    ) -> Vec<Support<'a>> {
         let mut newer = self.at;
         let mut samples = Vec::new();
-        for &e in self.pool.entries[rule.metric_card]
-            .history
+        let stream = readings.unwrap_or(&self.pool.entries[rule.metric_card].history);
+        for &e in stream
             .iter()
             .rev()
             .filter(|s| s.channel == Channel::Somatic)
@@ -435,6 +439,7 @@ impl<'a> Gate<'a> {
     fn candidates(
         &self,
         states: &BTreeMap<&'a str, State<'a>>,
+        readings: Option<&[Support<'a>]>,
     ) -> Result<Vec<Candidate<'a>>, String> {
         let mut result = Vec::new();
         let singles = states.keys().map(|&id| vec![id]);
@@ -491,7 +496,7 @@ impl<'a> Gate<'a> {
                 return Err("invalid emergency rule".into());
             }
             if states.contains_key(rule.metric_card) {
-                let direct = self.sustained_samples(rule);
+                let direct = self.sustained_samples(rule, readings);
                 let score = direct.last().map_or(0.0, |e| e.signal);
                 result.push(Candidate {
                     issue: rule.metric_card,
@@ -576,11 +581,20 @@ impl<'a> Gate<'a> {
 
     /// Evaluate the current evidence without creating a delivery or learning.
     pub fn evaluate(&self) -> Result<Evaluation<'a>, String> {
+        self.evaluate_with_readings(None)
+    }
+
+    // Projected routine pulses can be attenuated or absent. The physical
+    // threshold must still see every direct reading, including zeroes.
+    pub(crate) fn evaluate_with_readings(
+        &self,
+        readings: Option<&[Support<'a>]>,
+    ) -> Result<Evaluation<'a>, String> {
         let state = self.pool.snapshot(self.model, self.at)?;
         if !(PARAMETERS.min_threshold..=PARAMETERS.max_threshold).contains(&self.threshold) {
             return Err("invalid threshold".into());
         }
-        let mut candidates = self.candidates(&state)?;
+        let mut candidates = self.candidates(&state, readings)?;
         if let Some(c) = candidates
             .iter_mut()
             .find(|c| c.reason == Reason::Outranked)

@@ -7,7 +7,7 @@ use crate::model::{DAY, Model};
 use crate::simulation::Opportunity;
 
 pub type Id = &'static str;
-pub const SCENARIOS: [&str; 9] = [
+pub const SCENARIOS: [&str; 10] = [
     "silence",
     "resume",
     "echo",
@@ -17,6 +17,7 @@ pub const SCENARIOS: [&str; 9] = [
     "lexicon",
     "policy",
     "sources",
+    "somatic",
 ];
 pub const BACKUP: Id = "loops/backup";
 pub const RESUME: Id = "jobs/resume";
@@ -142,6 +143,7 @@ pub fn fixtures(name: &str) -> Result<Vec<Case>, String> {
         "resume" => resume(),
         "echo" => vec![echo()],
         "sources" => sources(),
+        "somatic" => somatic(),
         "competition" => {
             let mut c = Case::new("ordered", &["familiar", "fresh"]);
             c.initial = vec![("familiar", 0.90, 0.75), ("fresh", 0.80, 0.0)];
@@ -273,6 +275,75 @@ fn sources() -> Vec<Case> {
         linked.expect(t, &[BACKUP, RESUME]);
     }
     vec![control, linked, alone]
+}
+
+// Disable routine delivery in every arm so the measurement and the
+// permission to use the emergency lane can be varied independently.
+fn somatic() -> Vec<Case> {
+    let mut text = Case::new("text_only", &[HEAT]);
+    let mut observed = Case::new("unarmed", &[HEAT]);
+    let mut authorized = Case::new("sustained", &[HEAT]);
+    let rule = Emergency {
+        metric_card: HEAT,
+        minimum: 0.9,
+        sustain_s: 4,
+        freshness_s: 3,
+        debounce_s: 6,
+        daily_limit: 2,
+        waive_quiet: false,
+    };
+    for c in [&mut text, &mut observed, &mut authorized] {
+        let base = Policy {
+            daily_limit: Some(0),
+            emergency: (c.variant != "unarmed").then_some(rule),
+            ..Policy::default()
+        };
+        c.at(0).policy = Some(base);
+        c.at(12).policy = Some(Policy {
+            quiet: true,
+            ..base
+        });
+        c.at(14).policy = Some(base);
+        c.observe(0, vec![memory(HEAT, "word", 1.0)]);
+        for t in [14, 20] {
+            c.label(t, HEAT, &[HEAT]);
+        }
+        for (t, id) in [
+            (0, "A"),
+            (2, "B"),
+            (4, "C"),
+            (8, "D"),
+            (10, "E"),
+            (12, "F"),
+            (14, "G"),
+            (16, "H"),
+            (18, "I"),
+            (20, "J"),
+            (22, "K"),
+        ] {
+            if c.variant == "text_only" {
+                c.at(t);
+            } else {
+                c.observe(
+                    t,
+                    vec![Observation {
+                        channel: Channel::Somatic,
+                        ..memory(HEAT, id, if t == 2 { 0.2 } else { 0.95 })
+                    }],
+                );
+            }
+        }
+        c.observe(6, vec![replay(HEAT, "C")]);
+    }
+    for at in [14, 20] {
+        authorized.expected.push(Expected {
+            at,
+            cards: vec![HEAT],
+            emergency: true,
+            model: None,
+        });
+    }
+    vec![text, observed, authorized]
 }
 
 fn feedback() -> Case {

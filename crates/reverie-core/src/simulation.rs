@@ -307,6 +307,32 @@ fn verify(c: &Case, trace: &[Decision<'static>], model: Model, end: u64) -> Resu
                         .all(|s| s.channel == crate::Channel::External)
                     && candidate(RESUME).is_some_and(|c| c.reason == Reason::ExternalOnly)
             }
+            ("text_only", t) => emergency.is_some_and(|c| {
+                c.origins.is_empty()
+                    && c.reason
+                        == if t == 12 {
+                            Reason::QuietHours
+                        } else {
+                            Reason::InsufficientReadings
+                        }
+            }),
+            ("unarmed", _) => emergency.is_none() && d.budget_used.emergency == 0,
+            ("sustained", t) => {
+                let (reason, spent) = match t {
+                    12 => (Reason::QuietHours, 0),
+                    14 => (Reason::Winner, 1),
+                    16 | 18 => (Reason::Debounce, 1),
+                    20 => (Reason::Winner, 2),
+                    22 => (Reason::EmergencyBudget, 2),
+                    _ => (Reason::InsufficientReadings, 0),
+                };
+                emergency.is_some_and(|c| c.reason == reason)
+                    && d.winner
+                        .as_ref()
+                        .is_none_or(|w| w.refs.iter().all(|r| r.channel == crate::Channel::Somatic))
+                    && d.budget_used.emergency == spent
+                    && d.budget_used.routine == 0
+            }
             ("ordered", 0) => candidate("familiar").is_some_and(|c| close(c.score, 0.225)),
             ("recovery", 1) => close(d.threshold, 0.75),
             ("recovery", 3) => d.threshold > 0.79,

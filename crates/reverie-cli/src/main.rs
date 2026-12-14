@@ -89,7 +89,7 @@ enum Command {
 
 #[derive(Args)]
 struct Options {
-    /// Select one scenario, including its controls. Defaults to the eight reference scenarios. Select sources for M6a.
+    /// Select one scenario, including its controls. Defaults to the eight reference scenarios. Select sources or somatic for the channel experiments.
     #[arg(long, value_parser=SCENARIOS)]
     scenario: Option<String>,
     /// Override each scenario's horizon in virtual days.
@@ -201,6 +201,13 @@ fn text(
             let why = candidate.map_or_else(
                 || "no matching candidate".into(),
                 |(d, c)| {
+                    if c.emergency {
+                        return format!(
+                            "{:?} (emergency, {} qualifying readings)",
+                            c.reason,
+                            c.origins.len()
+                        );
+                    }
                     format!(
                         "{:?} (score {:.3}, gate {:.3})",
                         c.reason, c.score, d.threshold
@@ -290,7 +297,7 @@ fn simulate(options: Options) -> Result<(), io::Error> {
         if options
             .scenario
             .as_deref()
-            .map_or(name == "sources", |s| s != name)
+            .map_or(matches!(name, "sources" | "somatic"), |s| s != name)
         {
             continue;
         }

@@ -17,10 +17,10 @@ pub enum Kind {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Sensor {
-    metric: String,
-    above: f64,
-    gain: f64,
+pub(super) struct Sensor {
+    pub metric: String,
+    pub above: f64,
+    pub gain: f64,
 }
 
 #[derive(Deserialize)]
@@ -37,7 +37,7 @@ pub(super) struct Header {
     #[serde(default)]
     pub valence: f64,
     #[serde(default)]
-    sensors: Vec<Sensor>,
+    pub sensors: Vec<Sensor>,
 }
 
 pub(super) struct ApprovedCard {

@@ -299,6 +299,7 @@ mod history_tests {
                     Scan {
                         notes: &[note.into()],
                         feeds,
+                        somatic: None,
                         max_fragments: self.max_fragments,
                         signal_cap: self.cap,
                         blocks: Blocks::default(),

@@ -11,6 +11,7 @@ use reverie_core::projection::Error;
 use reverie_core::projection::history::{
     Caps, Cycle, Fingerprint, History, Origin, Reading, Summary, Trace,
 };
+use reverie_core::projection::somatic::Sample;
 use reverie_core::projection::sources::{MAX_IDENTITIES, Occurrence};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
@@ -60,7 +61,7 @@ pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match (id, version) {
-        (0x52565244, 1..=4) => Ok(()),
+        (0x52565244, 1..=6) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -116,6 +117,7 @@ pub(super) fn load(db: &Connection) -> Result<History> {
         clock,
         serial,
         origins,
+        samples: vec![],
         external: BTreeMap::new(),
         suppress_unknown_until,
     })
@@ -166,9 +168,9 @@ pub(super) fn shadow(
 }
 
 // v1 / v2 are the original observer / coordinator. Adding feeds upgrades
-// each independently to v3 / v4. Older binaries reject these versions.
+// each independently to v3 / v4. The direct stream adds v5 / v6.
 pub(super) fn coordinated(db: &Connection) -> Result<bool> {
-    Ok(matches!(version(db)?, 2 | 4))
+    Ok(matches!(version(db)?, 2 | 4 | 6))
 }
 
 fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<()> {
@@ -207,7 +209,7 @@ fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<(
 fn save_sources(db: &Connection, owner: &Authority, history: &History) -> Result<()> {
     let schema = version(db)?;
     if schema < 3 {
-        if owner.external().is_none() {
+        if owner.external().is_none() && owner.somatic().is_none() {
             return Ok(());
         }
         db.execute_batch(include_str!("sources.sql"))?;
@@ -233,6 +235,54 @@ fn save_sources(db: &Connection, owner: &Authority, history: &History) -> Result
     Ok(())
 }
 
+fn load_samples(db: &Connection, owner: &Authority, serial: u64) -> Result<Vec<Sample>> {
+    if version(db)? < 5
+        || owner.somatic().is_none()
+        || db.query_row("SELECT scope FROM meta", [], |r| r.get::<_, String>(0))? != owner.scope
+    {
+        return Ok(vec![]);
+    }
+    let limits = owner.limits();
+    let mut q = db
+        .prepare("SELECT origin,at,expires,tick,ratio FROM somatic_readings ORDER BY at LIMIT ?")?;
+    let mut rows = q.query([limits.max_traces.saturating_add(1)])?;
+    let mut samples = vec![];
+    while let Some(row) = rows.next()? {
+        let s = Sample {
+            id: row.get(0)?,
+            at: row.get(1)?,
+            expires: row.get(2)?,
+            tick: row.get(3)?,
+            ratio: row.get(4)?,
+        };
+        if samples.len() >= limits.max_traces
+            || s.id > serial
+            || s.expires != s.at.saturating_add(limits.retention_s)
+        {
+            return Err(INVALID);
+        }
+        samples.push(s);
+    }
+    Ok(samples)
+}
+
+fn save_samples(db: &Connection, owner: &Authority, history: &History) -> Result<()> {
+    let schema = version(db)?;
+    if schema < 5 {
+        if owner.somatic().is_none() {
+            return Ok(());
+        }
+        db.execute_batch(include_str!("somatic.sql"))?;
+        db.pragma_update(None, "user_version", schema + 2)?;
+    }
+    db.execute("DELETE FROM somatic_readings", [])?;
+    let mut insert = db.prepare("INSERT INTO somatic_readings VALUES(?,?,?,?,?)")?;
+    for s in &history.samples {
+        insert.execute(params![s.id, s.at, s.expires, s.tick, s.ratio])?;
+    }
+    Ok(())
+}
+
 fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) -> Result<()> {
     db.execute(
         "UPDATE meta SET scope=?,roots=?,serial=?,suppress_until=? WHERE singleton=1",
@@ -244,6 +294,7 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
         ],
     )?;
     save_sources(db, owner, history)?;
+    save_samples(db, owner, history)?;
     db.execute_batch("DELETE FROM origins; DELETE FROM evidence; DELETE FROM activations;")?;
     let mut insert = db.prepare("INSERT INTO origins VALUES(?,?,?,?,?,?)")?;
     for (digest, origin) in &history.origins {
@@ -260,6 +311,7 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
     for t in &cycle.evidence {
         let channel = match t.channel {
             Channel::Memory => "memory",
+            Channel::Somatic if owner.somatic().is_some() => continue,
             Channel::External if owner.external().is_some() => "external",
             _ => return Err(INVALID),
         };
@@ -308,6 +360,7 @@ pub(super) fn observe(
     owner: &Authority,
     notes: &[String],
     reading: Reading,
+    ratio: Option<f64>,
 ) -> Result<Cycle> {
     let path = location
         .database(true)
@@ -316,7 +369,7 @@ pub(super) fn observe(
     let mut db = open(&path, true)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     schema(&tx, true)?;
-    let cycle = scan(&tx, location, owner, notes, reading, None)?;
+    let cycle = scan(&tx, location, owner, notes, reading, None, ratio)?;
     record_decision(&tx, owner, &cycle, None)?;
     if coordinated(&tx)? {
         tx.execute("UPDATE coordinator SET frame=NULL", [])?;
@@ -336,6 +389,7 @@ pub(super) fn scan(
     notes: &[String],
     reading: Reading,
     delivery: Option<(reverie_core::projection::history::Clock, &Frame)>,
+    ratio: Option<f64>,
 ) -> Result<Cycle> {
     let (salt, roots): (Fingerprint, String) =
         tx.query_row("SELECT salt,roots FROM meta", [], |r| {
@@ -354,8 +408,14 @@ pub(super) fn scan(
     };
     let mut scan = owner.scan(notes, &salt, roots != owner.roots);
     scan.feeds = feeds.as_ref();
+    if let Some(policy) = owner.somatic() {
+        history.samples = load_samples(tx, owner, history.serial)?;
+        scan.somatic = Some((policy, ratio));
+    }
     let mut cycle = match delivery {
-        Some((clock, frame)) => history.observe_at(&owner.cards, scan, clock, Some(frame)),
+        Some((clock, frame)) => {
+            history.observe_at(&owner.cards, scan, clock, reading.elapsed, Some(frame))
+        }
         None => history.observe(&owner.cards, scan, reading),
     }
     .map_err(|error| match error {
@@ -427,7 +487,7 @@ pub(super) fn status(
     }
     let mut stmt =
         tx.prepare("SELECT origin,card,at,expires,signal,valence,channel FROM evidence")?;
-    let traces = stmt
+    let mut traces = stmt
         .query_map([], |r| {
             let channel = match r.get::<_, String>(6)?.as_str() {
                 "memory" => Channel::Memory,
@@ -445,6 +505,22 @@ pub(super) fn status(
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if let Some(policy) = owner.somatic() {
+        if let Some(rule) = &policy.emergency
+            && (now < last.clock.wall || now - last.clock.wall > rule.freshness_s)
+        {
+            return Ok((Snapshot::NeedsScan, delivery));
+        }
+        let serial = tx.query_row("SELECT serial FROM meta", [], |r| r.get(0))?;
+        for sample in load_samples(&tx, owner, serial)? {
+            traces.push(
+                owner
+                    .cards
+                    .physical_trace(policy, sample)
+                    .map_err(|_| INVALID)?,
+            );
+        }
+    }
     if traces.len() != last.traces || traces.len() > limits.max_traces {
         return Err(INVALID);
     }
@@ -467,6 +543,7 @@ pub(super) fn status(
             Caps {
                 memory: owner.cap(),
                 external: owner.external().map(|f| f.signal_cap),
+                somatic: owner.somatic(),
             },
             (last.counts, last.activity),
             frame.as_ref(),
@@ -479,7 +556,10 @@ pub(super) fn status(
     let saved = stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<BTreeMap<String, f64>>>()?;
-    if current.summary.decision != last.decision || current.activations != saved {
+    if current.summary.decision != last.decision
+        || current.summary.proposed_emergency != last.proposed_emergency
+        || current.activations != saved
+    {
         return Err(INVALID);
     }
     Ok((Snapshot::Observed(Box::new(current), recent), delivery))

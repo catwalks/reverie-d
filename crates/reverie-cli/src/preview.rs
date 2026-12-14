@@ -113,6 +113,9 @@ pub(crate) fn candidates(
     scores: &[reverie_core::projection::Score],
 ) -> io::Result<()> {
     for c in scores {
+        if c.emergency {
+            write!(out, "emergency ")?;
+        }
         let reason = if c.reason == Reason::Winner {
             "proposed".into()
         } else {

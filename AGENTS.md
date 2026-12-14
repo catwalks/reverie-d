@@ -6,7 +6,7 @@ These instructions apply throughout this repository.
 
 - Write and maintain documentation in English by default. **Create, translate, or update Chinese documents only when the user explicitly requests it.** An English change does not trigger edits under `docs/zh/`.
 - Start with the [roadmap](docs/ROADMAP.md) for the current milestone. The [manifesto](docs/MANIFESTO.md) explains the motivation and [positioning](docs/POSITIONING.md) describes the product boundaries.
-- Use the [simulation guide](docs/SIMULATION.md) for the reference model, [projection spec](docs/PROJECTION.md) for Markdown, [observation guide](docs/OBSERVATION.md) for durable history, [source guide](docs/SOURCES.md) for external evidence, [delivery guide](docs/DELIVERY.md) for local claims and recovery, [harness guide](docs/HARNESS.md) for supervised launches and shadow comparisons, and [architecture](docs/ARCHITECTURE.md) for the wider runtime design.
+- Use the [simulation guide](docs/SIMULATION.md) for the reference model, [projection spec](docs/PROJECTION.md) for Markdown, [observation guide](docs/OBSERVATION.md) for durable history, [source guide](docs/SOURCES.md) for external evidence, [physical observation guide](docs/SOMATIC.md) for direct measurements, [delivery guide](docs/DELIVERY.md) for local claims and recovery, [harness guide](docs/HARNESS.md) for supervised launches and shadow comparisons, and [architecture](docs/ARCHITECTURE.md) for the wider runtime design.
 - Distinguish implemented behavior, proposed interfaces, and experimental parameters. Keep examples and acceptance criteria in sync with the behavior you change. Report measurements with their inputs and environment.
 
 ## Engineering

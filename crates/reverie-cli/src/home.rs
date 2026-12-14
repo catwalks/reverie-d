@@ -7,6 +7,7 @@ use cap_std::fs::Dir;
 use reverie_core::PARAMETERS;
 use reverie_core::delivery;
 use reverie_core::projection::history::{Limits, Scan};
+use reverie_core::projection::somatic;
 use reverie_core::projection::{Blocks, Error, Lexicon, Report, revision, valid_id};
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +55,7 @@ hook_delay_s = 10
 cooldown_s = 300
 outbox = false
 
+# Direct RAM observation and emergency settings are optional. See docs/SOMATIC.md.
 # [harness]
 # workspace = "/absolute/path/to/disposable-identity"
 # interactive = "/absolute/path/to/codex"
@@ -98,6 +100,8 @@ struct Consent {
     harness: Option<Harness>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     external: Option<External>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    somatic: Option<somatic::Policy>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -219,6 +223,14 @@ fn policy(home: &Dir) -> io::Result<Consent> {
     }
     if let Some(sources) = &mut consent.external
         && (!sources.validate() || consent.delivery.enabled())
+    {
+        return Err(io::Error::other("invalid_consent"));
+    }
+    if let Some(physical) = &consent.somatic
+        && (consent.delivery.enabled()
+            || consent.external.is_some()
+            || !consent.observation.valid()
+            || !physical.valid(consent.observation))
     {
         return Err(io::Error::other("invalid_consent"));
     }
@@ -426,6 +438,9 @@ impl Authority {
     pub fn blocks(&self) -> Blocks {
         self.consent.gate
     }
+    pub fn somatic(&self) -> Option<&somatic::Policy> {
+        self.consent.somatic.as_ref()
+    }
     pub fn external(&self) -> Option<&External> {
         self.consent.external.as_ref()
     }
@@ -451,6 +466,7 @@ impl Authority {
         Scan {
             notes,
             feeds: None,
+            somatic: None,
             max_fragments: self.consent.memory.max_fragments,
             signal_cap: self.cap(),
             blocks: self.blocks(),

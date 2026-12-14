@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — local integration through M6a.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. Network acquisition, physical metrics and service installation remain planned.
+**Status — local integration through M6b.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. Mixed feed and physical observation, network acquisition and service installation remain planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -88,7 +88,8 @@ Four channels produce observations. Endocrine state modulates them. A projected 
 The adapter assigns origin, trust, signal cap and optional positive noise variance under owner policy. A replay retains the original event ID, channel and observation time. Track all contributing roots for derived observations. Never infer independence from a new channel name.
 
 1. **Physical / Somatic Sensors (`somatic`) — Owner Opt-In**
-   - Reads owner-authorized machine telemetry: CPU temperature, load, fan speed, disk I/O & capacity, memory pressure, battery/AC state, network connectivity, host idle time.
+   - [M6b](SOMATIC.md) observes `memory_used_ratio` on an approved somatic card. A separate owner rule evaluates emergency priority on a continuous series of direct readings. Only the simulator grants an emergency.
+   - Further options include CPU temperature, load, fan speed, disk I/O and capacity, battery or AC state, network connectivity and host idle time.
    - Maps numeric readings via declarative `lexicon/` sensor rules into pre-cortical valence & activation pulses (`comfort`, `stillness`, `strain`, `alert`).
    - **Privacy Red Line for High-Sensitivity Ambient Sensors**: If a machine owner explicitly opts into optional ambient hardware (e.g., microphone, camera, light sensor), Layer 1 plugins **must perform local, real-time extraction of low-dimensional scalar features only** (e.g., ambient dB envelope, average luminance, frame motion energy). Raw audio/video frames are **never persisted to disk and never sent to any LLM**.
 
@@ -443,4 +444,5 @@ $REVERIE_HOME/
 3. **[Observation over time](OBSERVATION.md) — implemented.** Preserve origin, source age and revocation through replay and restarts.
 4. **[Local delivery](DELIVERY.md) — implemented with fake writers.** Exercise the [claim and recovery tests](#delivery) before connecting a real identity.
 5. **[Supervised integration](HARNESS.md) — implemented for Codex CLI.** Verify packaging, real resource use and native process supervision on each target. Evaluate additional models only against measured baselines.
-6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently. Direct physical metrics and mixed-channel evaluation remain planned.
+6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently. Mixed-channel evaluation remains planned.
+7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
