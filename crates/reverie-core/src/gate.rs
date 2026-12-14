@@ -53,7 +53,7 @@ pub struct Policy<'a> {
     pub emergency: Option<Emergency<'a>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     Paused,
@@ -132,6 +132,19 @@ pub struct Batch<'a> {
     pub edits: Vec<Edit<'a>>,
     pub feedback: Vec<(u64, Outcome)>,
     pub observations: Vec<Observation<'a>>,
+}
+
+/// The scoring result has no delivery handles or authority to charge a budget.
+pub(crate) struct Evaluation<'a> {
+    pub state: BTreeMap<&'a str, State<'a>>,
+    pub candidates: Vec<Candidate<'a>>,
+    pub threshold: f64,
+}
+
+impl<'a> Evaluation<'a> {
+    pub fn proposal(&self) -> Option<&Candidate<'a>> {
+        self.candidates.iter().find(|c| c.reason == Reason::Winner)
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -467,7 +480,7 @@ impl<'a> Gate<'a> {
         Ok(result)
     }
 
-    fn deliver(
+    fn grant(
         &mut self,
         c: &Candidate<'a>,
         states: &BTreeMap<&'a str, State<'a>>,
@@ -526,6 +539,34 @@ impl<'a> Gate<'a> {
         })
     }
 
+    /// Evaluate the current evidence without creating a delivery or learning.
+    pub fn evaluate(&self) -> Result<Evaluation<'a>, String> {
+        let state = self.pool.snapshot(self.model, self.at)?;
+        if !(PARAMETERS.min_threshold..=PARAMETERS.max_threshold).contains(&self.threshold) {
+            return Err("invalid threshold".into());
+        }
+        let mut candidates = self.candidates(&state)?;
+        if let Some(c) = candidates
+            .iter_mut()
+            .find(|c| c.reason == Reason::Outranked)
+        {
+            c.reason = Reason::Winner;
+        }
+        Ok(Evaluation {
+            state,
+            candidates,
+            threshold: self.threshold,
+        })
+    }
+
+    pub fn observe(
+        &mut self,
+        observations: &mut [Observation<'a>],
+    ) -> Result<Vec<Input<'a>>, String> {
+        self.pool.ingest(self.at, observations, false)
+    }
+
+    /// Simulator only. Its fake consumer immediately accepts the proposal.
     pub fn decide(&mut self, at: u64, mut batch: Batch<'a>) -> Result<Decision<'a>, String> {
         self.advance(at)?;
         if let Some(p) = batch.policy {
@@ -543,30 +584,21 @@ impl<'a> Gate<'a> {
                 status,
             });
         }
-        let inputs = self.pool.ingest(at, &mut batch.observations, false)?;
-        let state = self.pool.snapshot(self.model, at)?;
-        if !(PARAMETERS.min_threshold..=PARAMETERS.max_threshold).contains(&self.threshold) {
-            return Err("invalid threshold".into());
-        }
-        let mut candidates = self.candidates(&state)?;
-        let winner = if let Some(c) = candidates
-            .iter_mut()
-            .find(|c| c.reason == Reason::Outranked)
-        {
-            c.reason = Reason::Winner;
-            Some(self.deliver(c, &state)?)
-        } else {
-            None
-        };
+        let inputs = self.observe(&mut batch.observations)?;
+        let evaluation = self.evaluate()?;
+        let winner = evaluation
+            .proposal()
+            .map(|c| self.grant(c, &evaluation.state))
+            .transpose()?;
         Ok(Decision {
             at,
             policy: self.policy,
             edits: batch.edits,
             inputs,
             feedback,
-            state,
-            threshold: self.threshold,
-            candidates,
+            state: evaluation.state,
+            threshold: evaluation.threshold,
+            candidates: evaluation.candidates,
             winner,
             budget_used: self.budget,
             snoozes: self.snoozes.clone(),

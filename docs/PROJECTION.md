@@ -2,28 +2,30 @@
 
 [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Simulation reference](SIMULATION.md)
 
-**Proposed contract, version 1.** M1 starts with observations such as “memory A activates `loops/backup` at 0.65.” M2 must derive the card, strength and origin from authorized Markdown. It must also explain why a tempting match was rejected. The algorithms, configuration fields and numbers below are proposals for implementation and testing. Real-world calibration remains open.
+**Implemented, version 1.** M1 starts with observations such as “memory A activates `loops/backup` at 0.65.” M2 derives the card, strength and origin from authorized Markdown and explains rejected matches. The weights are experimental. Real-world calibration remains open.
 
 ## 1. What a dry run does
 
 Given a fixed home and owner policy, read one bounded snapshot of local notes, project it onto approved cards and evaluate the existing decay gate once. Return zero or one **preview**. A preview describes what the gate would propose under the stated conditions. It never authorizes work.
 
-| Planned interface | Effect |
+| Command | Effect |
 | --- | --- |
 | `reverie init --seed 42` | Initialize the selected `REVERIE_HOME` with restrictive consent, a versioned temperament profile and nine editable [basal cards](ARCHITECTURE.md#layer-1--consent-trusted-lexicon-and-sensory-channels). |
 | `reverie dry-run` | Print the proposal or the reason for silence. |
 | `reverie dry-run --trace` | Explain fragment selection, matching, duplicate handling, candidate scores and rejection reasons. |
 | `reverie dry-run --json` | Emit the same decision and safe diagnostics in a stable machine-readable report. |
 
-Initialization creates missing files only. A repeat preserves existing content, including policy, seed, approvals and edited cards. Report conflicts and incomplete initialization. Never silently approve a pre-existing file. A new home authorizes no memory locations, external sources, sensors, hooks or notifications. Its first dry run should be quiet.
+Start with a [disposable home](../README.md#try-a-read-only-preview). The environment variable `REVERIE_HOME` overrides the [platform default](ARCHITECTURE.md#63-cross-platform-abstraction-matrix). Initialization creates missing files only. A repeat preserves the policy, seed, approvals and edited cards. A new home authorizes no memory locations, external sources, sensors, hooks or notifications. Its first dry run reports `quiet  no_memory_files`.
 
-M2 evaluates an isolated in-memory snapshot at virtual time zero. Start with empty evidence, zero habituation, the 0.70 baseline threshold and no active writer. Report these assumptions. Respect configured blocks and limits. Do not infer actual presence, available historical budget or evidence age from the host. The seed identifies the profile, with random modulation disabled for this baseline. A dry run never writes state, starts a service, contacts a model or opens a delivery channel.
+The init report counts created and preserved files. A nonzero `unapproved_basal` counts stock IDs outside the approval table, for instance after an interrupted setup. Review them individually if you want to enable them. An invalid existing profile, policy or pinned revision can cause `incomplete_initialization`. Resolve the conflict before retrying. Initialization never overwrites an existing approval table.
+
+M2 evaluates an isolated in-memory snapshot at virtual time zero. It reports empty initial evidence, zero habituation and budget use, the 0.70 baseline threshold and no active writer. It respects configured blocks and limits without inferring host presence, actual remaining budget or evidence age. In `temperament.toml`, `generator_version = 1` records the seed and fixed decay parameters with random modulation disabled. Changing the seed has no effect on the score. Unsupported parameter edits fail validation. A dry run never writes state, starts a service, contacts a model or opens a delivery channel.
 
 ## 2. Inputs and authority
 
 ### Owner consent
 
-The owner explicitly lists curated, read-only Markdown mirrors. The proposed example below enables one directory. The generated default has `roots = []`.
+The owner explicitly lists curated, read-only Markdown mirrors in `consent.toml`. The example below enables one directory. The generated default has `roots = []`.
 
 ```toml
 version = 1
@@ -31,15 +33,26 @@ version = 1
 [memory]
 roots = ["notes"]
 max_files = 128
+max_entries = 1024
 max_file_bytes = 65536
 max_total_bytes = 1048576
 max_fragments = 2048
 signal_cap = 0.80
+
+[gate]
+paused = false
+quiet = false
+# daily_limit = 0
+# absolute_limit = 0
 ```
 
 Resolve relative roots against `REVERIE_HOME`, independent of the working directory. Validate policy before reading memories. Reject missing or malformed policy, unknown permission fields, overlapping roots and access to Reverie-d’s own configuration, lexicon, state and output trees. Read only regular UTF-8 `.md` files under the listed roots. Prevent path escapes through links or reparse points when opening files. Never follow links found in Markdown.
 
-The example limits apply across the whole run, except the per-file bound. Require positive finite integer limits and a finite cap in [0, 1]. Bound directory traversal as well as bytes read. For v1, read only direct children of each root in stable order. If an authorized input cannot be read safely or a limit is exceeded, return an incomplete scan error and withhold the proposal. This avoids making decisions from whichever files the filesystem returned first.
+All limits apply across the run except `max_file_bytes`. Limits must be positive integers and the cap must be finite in [0, 1]. Only direct children are considered, in stable order. `max_entries` defaults to 1024 and bounds both the number of roots and the total directory entries visited, including ignored names. The fragment limit counts nonempty fragments before deduplication, including checked items. An unreadable root, unsafe input or exceeded scan limit fails the entire scan.
+
+The optional `[gate]` table supports static blocks. Either `paused = true` or a `PAUSED` entry in the home blocks proposals. `quiet = true` represents quiet hours for this snapshot. Both budgets are optional nonnegative integers. Zero blocks a proposal, and a positive limit has room for this single evaluation. These controls leave evidence visible in the trace.
+
+The [file reader](../crates/reverie-cli/src/files.rs) walks directories one component at a time and rejects parent traversal, symlinks, reparse points and multiply linked input files. Use local paths and keep the mirrors stable during a scan. Each file is read through one open handle. Concurrent edits across several files are outside the snapshot guarantee.
 
 Only use mirrors approved as local memory. Mixed transcripts, quoted feed archives and inputs of unknown provenance are outside M2. If the adapter knows that a fragment derives from an external item, it cannot relabel that item as independent memory. Directory membership alone cannot establish authorship. The [owner and agent trust assumptions](ARCHITECTURE.md#11-owner-policy-and-agent-configuration) apply.
 
@@ -68,19 +81,33 @@ Scheduled work can cross a suspend/resume boundary.
 
 Each ID must match its path under `lexicon/` with the `.md` extension removed. Use lowercase ASCII letters, digits, hyphens and underscores in nonempty slash-separated components. Reject duplicate IDs, invalid kinds, self-edges, malformed frontmatter and non-finite or out-of-range values. Validate and display from the same immutable bytes.
 
-**Proposed approval mechanism.** Use an `[approved]` table in `lexicon/approved.toml`. Each quoted card ID maps to a lowercase hexadecimal SHA-256 digest of the complete file bytes. Changing aliases or edges also requires review. Initialization may record only the exact stock revisions it creates. An author authorized by the owner reviews and pins additional revisions. A digest identifies a revision. Protection of the approval file determines who can approve it.
+**Approving a revision.** Save the examples above as `lexicon/loops/backup.md` and `lexicon/jobs/resume.md` under the selected home. An author authorized by the owner reviews the full text, aliases and edges, then adds a line for each ID under the existing `[approved]` table in `lexicon/approved.toml`. Each value is the lowercase hexadecimal SHA-256 digest of the complete file, including line endings. Protect the approval file separately when authors have different permissions.
+
+For the two reviewed files, this optional Python 3 snippet prints the lines to add. It leaves the approval table untouched.
+
+```sh
+python3 - <<'PY'
+import hashlib, os, pathlib
+lexicon = pathlib.Path(os.environ["REVERIE_HOME"]) / "lexicon"
+for card in ("loops/backup", "jobs/resume"):
+    digest = hashlib.sha256((lexicon / (card + ".md")).read_bytes()).hexdigest()
+    print(f'"{card}" = "{digest}"')
+PY
+```
+
+Each TOML file and individual card is limited to 1 MiB, with a 16 MiB total for approved cards. Only the [documented card fields](ARCHITECTURE.md#lexicon-card-format-lexiconidmd) are accepted. Bodies must be nonempty and free of terminal controls. Sensor thresholds must be finite and gains must be in [0, 1].
 
 Ignore unlisted cards. A missing approval file or a missing or mismatched pinned revision invalidates the snapshot and produces no preview. Removing an approval removes the card and all incident edges on the next scan. Ignore and count references to inactive cards. Treat a declared relation as an unordered pair. A conflict in either direction vetoes the pair. Card bodies provide display text only. A sensor declaration in a card grants no measurement or emergency authority.
 
 ## 3. Fragments and origins
 
-1. **Extract fragments.** Treat each Markdown paragraph or list item as a unit. A task item is one fragment, including its continuation lines. Process nested items separately. Exclude frontmatter, headings, block quotes, code, HTML and link destinations. Preserve visible link labels. Parse the explicit card links defined below separately. Never execute embedded content.
+1. **Extract fragments.** Treat each Markdown paragraph or list item as a unit. A task item is one fragment, including its continuation lines. Process nested items separately. Exclude frontmatter, headings, block quotes, code, HTML, images and link destinations. Mask bare URL tokens containing `://` or starting with `www.` or `mailto:`. Preserve visible Markdown link labels. Parse the explicit card links defined below separately. Never execute embedded content.
 2. **Recognize tasks.** An unchecked `- [ ]` item can support an `open_loop` card. Ordinary prose cannot reopen it. A checked `- [x]` or `- [X]` item supplies no activation. If both states exist for the same normalized task text, suppress its unchecked copies and report the ambiguity. Other distinct tasks remain eligible.
 3. **Normalize.** Replace control and bidi override characters with separators, apply Unicode NFKC normalization and case folding, then collapse whitespace. Apply the same text rules to approved aliases. Preserve exact card IDs for explicit links. Version normalization and tokenization together.
 4. **Assign origin before matching.** Group exact normalized copies across all permitted files using a private content key. Exclude path, position, task checkbox and formatting from the key. Include visible text and explicit card targets. Keep a single origin for every projection of a fragment. A new filename, repeated alias, rescan or history echo confers no new evidence. Exact matching cannot detect every paraphrase. Honor known shared lineage even when text differs.
 5. **Order deterministically.** Sort groups by stable private key and assign opaque run-local handles in that order. Preserve the origin when emitting observations for multiple cards. Keep private content keys and source locations out of reports. M2 discards the mapping on exit.
 
-All fragments belong to one observation batch. A note’s modification time is not evidence of when an idea occurred. M3 will persist first-seen times, expiry and deduplication across scans. Replaying a retained observation must preserve its original time and channel.
+All fragments in a dry run belong to one observation batch. A note’s modification time cannot establish when an idea occurred. [M3 observation](OBSERVATION.md) persists first-seen times, expiry and deduplication across scans. Replaying a retained observation preserves its original time and channel. The generated policy also includes an optional `[observation]` table. Dry runs validate these settings and remain independent of the database.
 
 ## 4. Matching and signal strength
 
@@ -106,7 +133,7 @@ $$s(o,i)=\min\left(c,\max\left(\{0\}\cup W(o,i)\right)\right).$$
 
 Emit only positive signals. Repeated matches never sum. Resolve equal weights by rule order in the table, then by stable alias order for diagnostics. Emit the card ID, opaque origin, original channel (`memory` in the core), time and signal. The adapter owns those fields. Raw notes cannot supply a score, timestamp, permission or channel.
 
-At the proposed cap, an explicit link in an authorized local note can clear 0.70 alone. A phrase match at 0.65 needs another cue. Two weak matches at 0.40 each reach only 0.60 even with the pair bonus. These are intentional test cases for comparing future weights.
+At the default cap, an explicit link in an authorized local note can clear 0.70 alone. A phrase match at 0.65 needs another cue. Two weak matches at 0.40 each reach only 0.60 even with the pair bonus. These are intentional test cases for comparing future weights.
 
 ### Handoff to the gate
 
@@ -116,7 +143,7 @@ Apply the existing threshold, habituation, policy and deterministic tie-break on
 
 ## 5. Worked example
 
-With the two additional cards approved, put each of the following fragments in a separate note under the authorized root.
+With the two additional cards approved, create `notes/` inside the home and set `roots = ["notes"]` in `consent.toml`. Put each of the following fragments in a separate `.md` file directly under `notes/`. Run `reverie dry-run --trace`.
 
 ```markdown
 - [ ] Investigate the nightly backup failure.
@@ -137,26 +164,28 @@ This reproduces the [memory-only control](SIMULATION.md#worked-scenario--resume)
 
 ## 6. Preview and diagnostics
 
-Split the existing [gate implementation](../crates/reverie-core/src/gate.rs) at the point where a winner becomes a delivery. Evaluate against scratch state. The simulator may grant to its fake consumer and apply feedback. A dry run stops after evaluation, without a grant, budget debit, feedback timer, audit append or inbox entry.
+The [shared gate](../crates/reverie-core/src/gate.rs) evaluates scratch state. The simulator can grant to its fake consumer and apply feedback. A dry run stops after evaluation, without a grant, budget debit, feedback timer, audit append or inbox entry.
 
-Construct a dedicated preview from a whitelist of approved fields. Include approved card IDs and bodies, score components, threshold, fixed channel and reason enums, and opaque handles. Omit grant credentials and delivery IDs. Keep the simulated `Run` trace format internal to synthetic inputs. Do not serialize raw adapter records as a shortcut.
+The [projection report](../crates/reverie-core/src/projection/mod.rs) includes a `decision` label, `counts`, `matches`, `candidates` and a nullable `preview`. The preview contains approved card IDs and bodies, score components, threshold, virtual time, fixed channel and reason labels, and opaque handles. The simulated `Run` trace remains internal to synthetic inputs.
 
-The example below illustrates a proposed trace, with handles local to this run.
+The example produces this trace excerpt, with handles local to this run.
 
 ```text
-projection=v1 model=decay mode=preview threshold=0.70
-ref_0001  loops/backup  open_task  phrase  0.65
-ref_0002  jobs/resume   paragraph  phrase  0.65
-loops/backup                0.65  below_threshold
-jobs/resume                 0.65  below_threshold
-jobs/resume + loops/backup  0.85  proposed
+ref_0001  loops/backup  open_task  phrase  0.65  selected  memory@0
+ref_0002  jobs/resume  paragraph  phrase  0.65  selected  memory@0
+jobs/resume + loops/backup  0.85  proposed  activation=0.65 bonus=0.20 habituation=0.00  ref_0001 ref_0002
+jobs/resume  0.65  below_threshold  activation=0.65 bonus=0.00 habituation=0.00  ref_0002
+loops/backup  0.65  below_threshold  activation=0.65 bonus=0.00 habituation=0.00  ref_0001
+preview  0.85  ref_0001 ref_0002
+[jobs/resume] Scheduled work can cross a suspend/resume boundary.
+[loops/backup] Why does the nightly backup fail after sleep?
 ```
 
 Use count summaries and fixed reason codes for skipped, duplicate and ambiguous inputs. Even error output must omit source text, filenames, paths, URLs, private fingerprints and upstream identifiers. A valid quiet result exits successfully. Invalid policy, incomplete scans and invalid approved snapshots return an error with no proposal.
 
 ## Acceptance cases
 
-Run these against temporary homes and synthetic Markdown. Compare both human and JSON output where relevant.
+The [core tests](../crates/reverie-core/src/projection/tests.rs) use synthetic Markdown. The [CLI tests](../crates/reverie-cli/tests/projection.rs) run in temporary homes and check both human and JSON output.
 
 | Change to the fixture | Expected result |
 | --- | --- |

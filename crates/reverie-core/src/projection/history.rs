@@ -1,0 +1,488 @@
+//! Observation-only replay. The caller supplies a complete authorized scan,
+//! a database-local salt, and clock readings. No delivery path is reachable here.
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use super::{Blocks, Counts, Decision, Error, Lexicon, OpaqueRef, Rule, Score, markdown, matching};
+use crate::evidence::Observation;
+use crate::{Channel, DAY, Model, Reason};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    pub interval_s: u64,
+    pub retention_s: u64,
+    pub sample_size: usize,
+    pub max_traces: usize,
+    pub max_decisions: usize,
+    pub grace_s: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            interval_s: 60,
+            retention_s: DAY,
+            sample_size: 128,
+            max_traces: 2048,
+            max_decisions: 128,
+            grace_s: 30,
+        }
+    }
+}
+
+impl Limits {
+    pub fn valid(&self) -> bool {
+        self.interval_s > 0
+            && self.interval_s <= DAY
+            && self.retention_s > 0
+            && self.retention_s <= i64::MAX as u64 / 2
+            && self.grace_s <= DAY
+            && self.sample_size > 0
+            && self.max_traces > 0
+            && self.max_decisions > 0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Timing {
+    Startup,
+    Restart,
+    Regular,
+    Resume,
+    Rollback,
+}
+
+/// Seconds since the Unix epoch and monotonic seconds since the previous
+/// committed scan. A missing monotonic delta identifies a new process.
+#[derive(Clone, Copy)]
+pub struct Reading {
+    pub wall: u64,
+    pub elapsed: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Clock {
+    pub wall: u64,
+    pub at: u64,
+    pub elapsed_s: u64,
+    pub timing: Timing,
+    pub grace_until: u64,
+}
+
+impl Clock {
+    fn advance(last: Option<Self>, reading: Reading, limits: Limits) -> Self {
+        let wall = reading.wall;
+        let Some(prev) = last else {
+            return Self {
+                wall,
+                at: wall,
+                elapsed_s: 0,
+                timing: Timing::Startup,
+                grace_until: wall.saturating_add(limits.grace_s),
+            };
+        };
+        // A suspend may stop the platform monotonic clock. Count a forward
+        // wall gap once. A backward adjustment may never rejuvenate evidence.
+        let mono = reading.elapsed.unwrap_or(0);
+        let at = wall.max(prev.at.saturating_add(mono));
+        let elapsed_s = at - prev.at;
+        let gap = wall.saturating_sub(prev.wall);
+        let timing = if wall < prev.wall
+            || gap.saturating_add(2) < mono
+            || (reading.elapsed.is_none() && wall < prev.at)
+        {
+            Timing::Rollback
+        } else if reading.elapsed.is_none() {
+            Timing::Restart
+        } else if gap > mono.saturating_add(2) || elapsed_s > 2 * limits.interval_s + 2 {
+            Timing::Resume
+        } else {
+            Timing::Regular
+        };
+        let grace_until = if timing == Timing::Regular {
+            prev.grace_until
+        } else {
+            at.saturating_add(limits.grace_s)
+        };
+        Self {
+            wall,
+            at,
+            elapsed_s,
+            timing,
+            grace_until,
+        }
+    }
+}
+
+pub type Fingerprint = [u8; 32];
+
+fn fingerprint(salt: &Fingerprint, key: &markdown::Key) -> Fingerprint {
+    let mut hash = Sha256::new();
+    hash.update(b"reverie/memory/v1");
+    hash.update(salt);
+    for part in std::iter::once(&key.text).chain(&key.targets) {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part.as_bytes());
+    }
+    hash.finalize().into()
+}
+
+/// Private storage records, deliberately excluded from serializable reports.
+#[derive(Clone, Copy)]
+pub struct Origin {
+    pub id: u64,
+    pub first_seen: u64,
+    pub expires: u64,
+    pub sampled: bool,
+    pub present: bool,
+}
+
+impl Origin {
+    // Keep a digest alone for a continuously present, expired fragment.
+    const EXPIRED: Self = Self {
+        id: 0,
+        first_seen: 0,
+        expires: 0,
+        sampled: false,
+        present: true,
+    };
+}
+
+#[derive(Default)]
+pub struct History {
+    pub clock: Option<Clock>,
+    pub serial: u64,
+    pub origins: BTreeMap<Fingerprint, Origin>,
+    pub suppress_unknown_until: u64,
+}
+
+pub struct Scan<'a> {
+    pub notes: &'a [String],
+    pub max_fragments: usize,
+    pub signal_cap: f64,
+    pub blocks: Blocks,
+    pub limits: Limits,
+    pub salt: &'a Fingerprint,
+    pub roots_changed: bool,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Activity {
+    pub first_seen: usize,
+    pub sampled: usize,
+    pub pending: usize,
+    pub replayed: usize,
+    pub expired: usize,
+    pub removed: usize,
+    pub pruned: usize,
+    pub suppressed: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Summary {
+    pub clock: Clock,
+    pub counts: Counts,
+    pub activity: Activity,
+    pub decision: Decision,
+    pub traces: usize,
+    pub rejected: usize,
+    pub rejection_reasons: BTreeMap<Reason, usize>,
+    pub proposed_score: Option<f64>,
+}
+
+/// A retained observation is always from the memory channel in version 1.
+#[derive(Debug, Serialize)]
+pub struct Trace {
+    #[serde(skip)]
+    pub id: u64,
+    pub origin: OpaqueRef,
+    pub card: String,
+    pub channel: Channel,
+    pub at: u64,
+    pub expires: u64,
+    pub signal: f64,
+    pub valence: f64,
+    pub selected: bool,
+}
+
+impl Trace {
+    pub fn memory(id: u64, card: String, at: u64, expires: u64, signal: f64, valence: f64) -> Self {
+        Self {
+            id,
+            origin: OpaqueRef(format!("ref_{id:019}")),
+            card,
+            channel: Channel::Memory,
+            at,
+            expires,
+            signal,
+            valence,
+            selected: false,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Cycle {
+    pub mode: &'static str,
+    pub model: Model,
+    pub threshold: f64,
+    pub gate: Blocks,
+    pub summary: Summary,
+    pub evidence: Vec<Trace>,
+    pub activations: BTreeMap<String, f64>,
+    pub candidates: Vec<Score>,
+}
+
+impl History {
+    /// Called on scratch state. Commit the entire result or discard the change.
+    pub fn observe(
+        &mut self,
+        lexicon: &Lexicon,
+        scan: Scan<'_>,
+        reading: Reading,
+    ) -> Result<Cycle, Error> {
+        if !scan.limits.valid()
+            || scan.max_fragments == 0
+            || !(0.0..=1.0).contains(&scan.signal_cap)
+        {
+            return Err(Error::InvalidLimits);
+        }
+        let mut counts = Counts {
+            files: scan.notes.len(),
+            ..Counts::default()
+        };
+        let groups = markdown::extract(scan.notes, scan.max_fragments, &mut counts)?;
+        let clock = Clock::advance(self.clock, reading, scan.limits);
+        let mut activity = Activity::default();
+        let mut absent = std::mem::take(&mut self.origins);
+        let mut pending = vec![];
+        let mut eligible = vec![];
+
+        for (key, copies) in groups {
+            let digest = fingerprint(scan.salt, &key);
+            let kind = copies.kind(&mut counts);
+            let mut entry = if let Some(old) = absent.remove(&digest) {
+                old
+            } else if clock.at < self.suppress_unknown_until {
+                activity.suppressed += 1;
+                continue;
+            } else {
+                self.serial = self.serial.checked_add(1).ok_or(Error::InvalidHistory)?;
+                activity.first_seen += 1;
+                Origin {
+                    id: self.serial,
+                    first_seen: clock.at,
+                    expires: clock.at.saturating_add(scan.limits.retention_s),
+                    sampled: false,
+                    present: true,
+                }
+            };
+            entry.present = true;
+            // A relaxed retention setting cannot bring back expired evidence.
+            entry.expires = entry
+                .expires
+                .min(entry.first_seen.saturating_add(scan.limits.retention_s));
+            if entry.expires <= clock.at {
+                activity.expired += 1;
+                entry = Origin::EXPIRED;
+            } else if let Some(kind) = kind {
+                if entry.sampled {
+                    activity.replayed += 1;
+                } else {
+                    pending.push((entry.id, digest));
+                }
+                eligible.push((digest, key, kind));
+            }
+            self.origins.insert(digest, entry);
+        }
+        // Complete scans invalidate absent support immediately. Keep bounded
+        // identity metadata for temporary deletion or a copy reappearing.
+        self.remember_absences(absent, &scan, clock.at, &mut activity);
+        pending.sort_unstable();
+        for (_, digest) in pending.into_iter().take(scan.limits.sample_size) {
+            self.origins.get_mut(&digest).unwrap().sampled = true;
+            activity.sampled += 1;
+        }
+
+        let matcher = matching::Matcher::new(lexicon);
+        let mut traces = vec![];
+        for (digest, key, kind) in eligible {
+            let entry = self.origins[&digest];
+            if !entry.sampled {
+                activity.pending += 1;
+                continue;
+            }
+            for (card, rule) in matcher.strongest(&key, kind, &mut counts) {
+                let signal = scan.signal_cap.min(rule.weight());
+                if rule == Rule::Fallback {
+                    counts.fallbacks += usize::from(signal > 0.0);
+                } else if signal > 0.0 {
+                    traces.push(Trace::memory(
+                        entry.id,
+                        card.to_owned(),
+                        entry.first_seen,
+                        entry.expires,
+                        signal,
+                        lexicon.cards[card].header.valence,
+                    ));
+                }
+            }
+        }
+        // Retain recent measurements, strongest first within a timestamp.
+        traces.sort_by(|a, b| {
+            b.at.cmp(&a.at)
+                .then(b.signal.total_cmp(&a.signal))
+                .then(a.id.cmp(&b.id))
+                .then(a.card.cmp(&b.card))
+        });
+        activity.pruned = traces.len().saturating_sub(scan.limits.max_traces);
+        traces.truncate(scan.limits.max_traces);
+        self.clock = Some(clock);
+        lexicon.replay(
+            traces,
+            clock,
+            scan.blocks,
+            scan.signal_cap,
+            counts,
+            activity,
+        )
+    }
+
+    fn remember_absences(
+        &mut self,
+        absent: BTreeMap<Fingerprint, Origin>,
+        scan: &Scan<'_>,
+        now: u64,
+        activity: &mut Activity,
+    ) {
+        activity.removed = absent.values().filter(|entry| entry.present).count();
+        if scan.roots_changed {
+            self.suppress_unknown_until = 0;
+            return;
+        }
+        let mut deleted = Vec::new();
+        for (key, mut entry) in absent {
+            entry.present = false;
+            entry.expires = entry
+                .expires
+                .min(entry.first_seen.saturating_add(scan.limits.retention_s));
+            if entry.expires > now {
+                deleted.push((key, entry));
+            }
+        }
+        deleted.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.expires));
+        // If churn exceeds the identity cache, conservatively withhold unknown
+        // keys until the last discarded tombstone would have expired.
+        for (index, (key, entry)) in deleted.into_iter().enumerate() {
+            if index < scan.max_fragments {
+                self.origins.insert(key, entry);
+            } else {
+                self.suppress_unknown_until = self.suppress_unknown_until.max(entry.expires);
+            }
+        }
+    }
+}
+
+impl Lexicon {
+    /// Rebuild from the authorized evidence in original observation order.
+    /// A status reader can reproduce the committed decision without reading notes.
+    pub fn replay(
+        &self,
+        mut traces: Vec<Trace>,
+        clock: Clock,
+        blocks: Blocks,
+        cap: f64,
+        mut counts: Counts,
+        activity: Activity,
+    ) -> Result<Cycle, Error> {
+        counts.inactive_edges = 0;
+        let mut gate = self.gate(blocks, &mut counts)?;
+        gate.policy.grace_until = clock.grace_until;
+        traces.sort_by(|a, b| (a.at, a.id, &a.card).cmp(&(b.at, b.id, &b.card)));
+        let mut seen = BTreeSet::new();
+        for group in traces.chunk_by(|a, b| a.at == b.at) {
+            gate.advance(group[0].at)
+                .map_err(|_| Error::InvalidHistory)?;
+            let mut batch = Vec::with_capacity(group.len());
+            for trace in group {
+                let card = self.cards.get(&trace.card).ok_or(Error::InvalidHistory)?;
+                if trace.id == 0
+                    || trace.at > clock.at
+                    || trace.expires <= clock.at
+                    || !(trace.signal > 0.0 && trace.signal <= cap)
+                    || trace.channel != Channel::Memory
+                    || trace.valence != card.header.valence
+                    || !seen.insert((trace.id, &trace.card))
+                {
+                    return Err(Error::InvalidHistory);
+                }
+                batch.push(Observation {
+                    card: &trace.card,
+                    origin: trace.origin.as_str(),
+                    channel: trace.channel,
+                    signal: trace.signal,
+                    expires: Some(trace.expires),
+                });
+            }
+            gate.observe(&mut batch)
+                .map_err(|_| Error::InvalidHistory)?;
+        }
+        gate.advance(clock.at).map_err(|_| Error::InvalidHistory)?;
+        let evaluation = gate.evaluate().map_err(|_| Error::Gate)?;
+        let candidates: Vec<_> = evaluation
+            .candidates
+            .iter()
+            .map(Score::from_candidate)
+            .collect();
+        let decision = Decision::classify(&candidates, counts.files, cap);
+        let mut rejection_reasons = BTreeMap::new();
+        for candidate in &candidates {
+            if candidate.reason != Reason::Winner {
+                *rejection_reasons.entry(candidate.reason).or_insert(0) += 1;
+            }
+        }
+        let summary = Summary {
+            clock,
+            counts,
+            activity,
+            decision,
+            traces: traces.len(),
+            rejected: rejection_reasons.values().sum(),
+            rejection_reasons,
+            proposed_score: evaluation.proposal().map(|c| c.score),
+        };
+        let threshold = evaluation.threshold;
+        let activations = evaluation
+            .state
+            .iter()
+            .filter(|(_, s)| !s.evidence.is_empty())
+            .map(|(&id, s)| (id.to_owned(), s.estimate.activation))
+            .collect();
+        let selected: BTreeSet<_> = evaluation
+            .state
+            .into_iter()
+            .flat_map(|(id, s)| s.evidence.into_iter().map(move |e| (id, e.origin)))
+            .collect();
+        let used: Vec<_> = traces
+            .iter()
+            .map(|t| selected.contains(&(t.card.as_str(), t.origin.as_str())))
+            .collect();
+        for (t, used) in traces.iter_mut().zip(used) {
+            t.selected = used;
+        }
+        Ok(Cycle {
+            mode: "observation_only",
+            model: Model::Decay,
+            threshold,
+            gate: blocks,
+            summary,
+            evidence: traces,
+            activations,
+            candidates,
+        })
+    }
+}

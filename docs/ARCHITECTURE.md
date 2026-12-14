@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — offline simulator implemented.** [`reverie sim`](SIMULATION.md) exercises the pure decision logic with synthetic inputs and a fake consumer. The live daemon, other commands, transports and deployment examples below are planned work.
+**Status — observation only through M3.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. Delivery, agent integration, other channels and service installation are planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -18,7 +18,7 @@
 | 4. Delivery | May a specific consumer start work now? | One confirmed local grant and a restricted spark envelope |
 | 5. Judgment | What does the waking agent choose? | One accepted outcome, optional agent-authored changes and calibrated restraint |
 
-The simulator supplies Layer 1 observations directly and substitutes scripted consumers for Layers 4–5. Both the simulator and the future daemon will use the same state transitions for candidate generation, policy, scoring and feedback.
+The simulator supplies Layer 1 observations directly and substitutes scripted consumers for Layers 4–5. The memory adapter derives observations from approved local inputs. Both use the same gate for candidate generation, eligibility and scoring. A dry run stops before Layer 4.
 
 ---
 
@@ -36,7 +36,7 @@ Trust attaches to a reviewed card revision. Authors must deliberately approve te
 
 - **Basal archetypes for new installations**
   - Upstream `Reverie-d` must **not** inject author-biased hobbies, domains, or ideologies as universal "base genes."
-  - `reverie init` seeds only a minimal, ultra-abstract, domain-agnostic set of **Basal Archetypes**—materialized as plain editable Markdown files (never hidden or hardcoded inside the binary, so deployers may freely inspect, edit, or delete them):
+  - `reverie init` writes nine domain-independent templates as editable Markdown. Projection loads only the revisions approved on disk. The owner can edit and reapprove a card or withdraw its approval.
     - *Somatic / Homeostatic Primitives*: `somatic/strain`, `somatic/stillness`, `somatic/change`
     - *Epistemic / Structural Primitives*: `epistemic/unresolved`, `epistemic/contradiction`, `epistemic/resonance`, `epistemic/recurrence`, `epistemic/novelty`, `epistemic/decay`
   - Unknowns may share `epistemic/novelty`. A shared label never establishes topic recurrence, independent support or eligibility by itself. An empty installation can stay quiet. The [resume scenario](SIMULATION.md) measures what additional cards contribute.
@@ -120,6 +120,8 @@ On revocation, stop collection, invalidate references, remove affected support a
 ## Layer 2 — Working history and candidate generation
 
 ### 2.1 Evidence and replay
+
+M3 implements [bounded local Markdown replay](OBSERVATION.md) with a complete scan for withdrawals and deterministic sampling of new fragments. Random walks, mixed channels, presence detection and learned edges remain experiments.
 
 Keep a bounded pool of observations with original event ID, channel, timestamp, affected cards, provenance, signal, valence and opaque reference. Start with a configurable time window and trace count. Enforce both limits. A checked-off loop loses its unresolved support. Remove expired or revoked inputs and recompute affected estimates. Keep replay and deduplication metadata for the whole interval in which a source can be replayed.
 
@@ -321,11 +323,19 @@ The first simulation uses only the habituation and threshold columns plus issue-
 An adapter for a persistent identity would own credentials, maintain a separate `$REVERIE_HOME` and expose a vetted read-only notes mirror. Its hook starts a sandboxed agent under a confirmed local grant, resumes the identity, commits any changes and submits feedback. Interactive sessions use `reverie wrap` on that same host. The daemon needs no identity secret. Verify the adapter’s commit and recovery behavior before enabling writes.
 
 ### 5.5 Inspection & Debugging CLI Surface
-- `reverie init --seed <seed>`: Self-deployment genesis ritual (creates `consent.toml` template, seed-derived `temperament.toml`, and editable bias-free basal `lexicon/` cards).
-- `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
-- `reverie status [--hebbian]`: Displays endocrine state, active leases, daily budget, adaptive threshold, top active/habituated Lexicon entries, and optional implicit Hebbian edges.
-- `reverie dry-run` would evaluate one cycle without persistent changes or delivery.
+
+Available offline
+
+- [`reverie init --seed <seed>`](PROJECTION.md) creates missing files, including the fixed v1 profile and approvals for newly created stock cards.
+- [`reverie dry-run [--trace | --json]`](PROJECTION.md) previews a fresh memory snapshot without persistent changes or delivery.
+- [`reverie daemon [--once] [--json]`](OBSERVATION.md) observes approved local memory and commits a bounded SQLite snapshot.
+- [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
+
+Planned runtime commands
+
+- `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
+- Future status fields include endocrine state, active writer leases, daily budget and optional learned edges.
 - `reverie ref show <ref_id>` would resolve a permitted, unexpired reference during sandboxed exploration.
 - `reverie pause [duration]` and `reverie resume` control new wakes.
 - `reverie wrap -- <cmd>` coordinates interactive presence.
@@ -398,12 +408,12 @@ $REVERIE_HOME/
 ├── consent.toml      # Owner-controlled sensory, history, external, and wake_hook permissions
 ├── temperament.toml  # Agent-controlled seed-derived endocrine constants & gate config
 ├── lexicon/          # Agent-deployed & continuously evolved trusted concept cards (*.md)
-├── state.db          # Authoritative model, proposals, grants, budgets, outcomes and exports
+├── state.db          # M3 evidence, activations and bounded decision summaries
 ├── sparks.jsonl      # Recoverable, sanitized audit export
 ├── reverie.sock      # Local NDJSON IPC (named pipe on Windows)
 ├── inbox/            # Discoverable offers, no grant credentials
 ├── outbox/           # Local reach_out notes
-├── leases/           # Daemon instance lock
+├── leases/           # M3 daemon instance lock (active.lock)
 └── logs/             # Bounded operational diagnostics
 ```
 
@@ -412,6 +422,7 @@ $REVERIE_HOME/
 ## Implementation order
 
 1. **[Offline simulation](SIMULATION.md) — implemented.** Both estimators pass the synthetic suite. Simple decay remains the baseline.
-2. **Projection and policy.** Verify consent revocation, replay lineage and card approval. Test that markers in source text, URLs, filenames and hints cannot appear in an envelope or audit export.
-3. **Local delivery.** Pass the [claim and recovery tests](#delivery) with fake writers before connecting a real identity.
-4. **Runtime integration.** Verify packaging, real resource use, cooperating clients and opt-in adapters on each target. Evaluate additional models only against measured baselines.
+2. **[Projection and policy](PROJECTION.md) — implemented for one snapshot.** Validate consent, pin card revisions and check that private markers stay out of reports.
+3. **[Observation over time](OBSERVATION.md) — implemented.** Preserve origin, source age and revocation through replay and restarts.
+4. **Local delivery.** Pass the [claim and recovery tests](#delivery) with fake writers before connecting a real identity.
+5. **Runtime integration.** Verify packaging, real resource use, cooperating clients and opt-in adapters on each target. Evaluate additional models only against measured baselines.

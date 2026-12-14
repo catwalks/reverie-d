@@ -2,7 +2,33 @@
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The first working component is **`reverie sim`**, an offline simulator with eight synthetic scenarios. The live daemon is still in design.
+Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot or observe authorized notes over time. M3 stops at observation. No command launches an agent.
+
+## Try a read-only preview
+
+From the repository root with stable Rust installed, use a disposable home. In a POSIX shell, run
+
+```sh
+export REVERIE_HOME="$(mktemp -d)"
+cargo run --locked -- init --seed 42
+cargo run --locked -- dry-run --trace
+cargo run --locked -- dry-run --json
+```
+
+The first result is `quiet  no_memory_files`. Initialization creates a restrictive policy, a fixed decay profile and nine editable basal cards. Each dry run evaluates one fresh snapshot and exits without writing state or waking an agent.
+
+Follow the [projection guide](docs/PROJECTION.md) to approve two cards and authorize a notes mirror. To run the example and its revocation checks entirely in a test fixture, use `cargo test --locked -p reverie-cli --test projection reproducible_pair_and_retractions`.
+
+## Observe over time
+
+Using the same disposable home, run
+
+```sh
+cargo run --locked -- daemon --once
+cargo run --locked -- status --json
+```
+
+The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has no authorized notes. For continuous observation, run `cargo run --locked -- daemon` in the foreground and use Ctrl+C to stop it. Each process starts with a 30-second grace period, including `--once`. [The observation guide](docs/OBSERVATION.md) covers sampling, replay, privacy and a worked example.
 
 ## Try the simulator
 
@@ -10,7 +36,7 @@ From the repository root with stable Rust and Cargo installed, run the worked ex
 
 ```sh
 cargo run --locked -- sim --scenario resume --model both --seed 42 --trace
-cargo run --locked --release -- sim --model both --seed 42 --json > comparison.json
+cargo run --locked --release -- sim --model both --seed 42 --json > target/comparison.json
 cargo test --locked --workspace
 ```
 
@@ -18,7 +44,7 @@ Cargo fetches build dependencies on the first build. The built executable runs o
 
 See the [simulation guide and results](docs/SIMULATION.md) · [仿真说明与结果](docs/zh/SIMULATION.zh-CN.md).
 
-[Manifesto](docs/MANIFESTO.md) · [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md)
+[Roadmap](docs/ROADMAP.md) · [Manifesto](docs/MANIFESTO.md) · [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## Project resources
 

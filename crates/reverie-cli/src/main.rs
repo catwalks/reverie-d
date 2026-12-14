@@ -1,5 +1,10 @@
-//! CLI adapter for the virtual-clock simulator.
+//! Offline simulation, owner-controlled previews and observation.
 #![forbid(unsafe_code)]
+
+mod files;
+mod home;
+mod observer;
+mod preview;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -12,7 +17,7 @@ use reverie_core::{Model, Run, SCENARIOS, run};
 #[command(
     name = "reverie",
     version,
-    about = "Reproducible offline experiments with agent wake decisions"
+    about = "Simulate, preview and observe local memory without launching an agent"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -21,6 +26,36 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Observe authorized memory in the foreground. Never grant or deliver.
+    Daemon {
+        /// Commit one observation and exit.
+        #[arg(long)]
+        once: bool,
+        /// Print one redacted JSON object per committed scan.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read the last committed observation and recent decisions without scanning notes.
+    Status {
+        /// Print a redacted JSON snapshot.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create missing policy, profile and basal cards under REVERIE_HOME.
+    Init {
+        /// Record the profile seed. Version 1 has fixed parameters.
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+    },
+    /// Preview one authorized snapshot without writing state or waking an agent.
+    DryRun {
+        /// Explain evidence, candidate scores and exclusions.
+        #[arg(long, conflicts_with = "json")]
+        trace: bool,
+        /// Emit deterministic, redacted diagnostics and the optional preview.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the synthetic acceptance scenarios without waking a live agent.
     Sim(Options),
 }
@@ -276,12 +311,21 @@ fn simulate(options: Options) -> Result<(), io::Error> {
 }
 
 fn main() -> ExitCode {
-    let Command::Sim(options) = Cli::parse().command;
-    match simulate(options) {
+    let (name, result) = match Cli::parse().command {
+        Command::Daemon { once, json } => ("daemon", observer::run(once, json)),
+        Command::Status { json } => ("status", observer::status(json)),
+        Command::Sim(options) => ("sim", simulate(options)),
+        Command::Init { seed } => (
+            "init",
+            home::init(seed).and_then(|s| io::stdout().lock().write_all(s.as_bytes())),
+        ),
+        Command::DryRun { trace, json } => ("dry-run", preview::render(trace, json)),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("reverie sim: {e}");
+            eprintln!("reverie {name}: {e}");
             ExitCode::FAILURE
         }
     }

@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 is complete. M2 is next.** The simulator tests the gate with card IDs, source identities and signal strengths supplied by fixtures. The next question is whether the daemon can derive useful observations from ordinary notes while respecting the owner’s permissions.
+**M1 through M3 are implemented. M4 is next.** The simulator, read-only preview and persistent observer share one gate. The next question is how to authorize one cooperating writer safely, including when processes crash or replies arrive late.
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -11,36 +11,36 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | Stage | Deliverable | Evidence needed to finish |
 | --- | --- | --- |
 | **M1 · Implemented** | Offline `reverie sim` | Both estimators pass the [eight scenarios](SIMULATION.md#acceptance-suite). Repeated decision traces agree. |
-| **M2 · Next** | `reverie init` and read-only `reverie dry-run` | Authorized Markdown produces explainable observations and a safe preview. Copies, revoked inputs and unapproved cards cannot supply extra support. |
-| **M3 · Planned** | `reverie daemon` and `reverie status` in observation-only mode | Bounded history, elapsed-time decay and replay survive restarts. No agent is launched. |
-| **M4 · Planned** | Local claims, leases, delivery and feedback with fake writers | Races, crashes and late replies preserve a single writer, one budget debit per grant and one update per accepted outcome. |
+| **M2 · Implemented** | `reverie init` and read-only `reverie dry-run` | Authorized Markdown produces explainable observations and a safe preview. Copies, revoked inputs and unapproved cards cannot supply extra support. |
+| **M3 · Implemented** | [Observation-only `reverie daemon` and `reverie status`](OBSERVATION.md) | Bounded history, elapsed-time decay and replay survive restarts. No agent is launched. |
+| **M4 · Next** | Local claims, leases, delivery and feedback with fake writers | Races, crashes and late replies preserve a single writer, one budget debit per grant and one update per accepted outcome. |
 | **M5 · Planned** | One opt-in harness integration | A cooperating interactive session and a background consumer can share one identity safely on one machine. |
 | **M6 · Planned** | Optional external and physical channels | Source authority, evidence lineage and emergency eligibility hold under mixed input. Measure each channel’s contribution independently. |
 | **M7 · Open** | Calibration on representative, consented activity | Compare useful wakes, misses, dismissals, human interruptions and cost against the memory-only baseline. |
 
-The order describes dependencies. Dates and the first harness are deliberately open. All commands after M1 are proposed.
+The order describes dependencies. Dates and the first harness are deliberately open. All commands after M3 are proposed.
 
 ## M2 · From notes to a proposal
 
-The first demonstration uses two approved cards and two local notes. Each note should fall below the gate alone. The connection should pass when the notes are independent, and disappear when one note is removed. [Projection v1](PROJECTION.md) specifies the input, arithmetic and controls.
-
-### Implementation sequence
-
-1. **Separate evaluation from delivery.** Today [the gate](../crates/reverie-core/src/gate.rs) calls `deliver` while deciding. Extract candidate evaluation, a grant step and feedback handling. Keep the simulator’s fake consumer on that same path. Compare the complete M1 JSON before and after the refactor.
-2. **Initialize an isolated home.** Generate a restrictive `consent.toml`, a reproducible `temperament.toml` and the nine editable basal cards. Preserve existing owner files. Test fresh, repeated and interrupted initialization in temporary directories.
-3. **Load approved inputs.** Validate card revisions, aliases, graph edges and owner limits. Read bounded Markdown from explicitly allowed directories. Recognize open and completed tasks. Assign evidence identity before projecting onto cards.
-4. **Project and explain.** Implement the deterministic English and Chinese matching rules in the pure core. Feed the existing decay gate. Expose the result through `reverie dry-run`, `--trace` and `--json`. Keep previews separate from delivery records.
-5. **Exercise the whole path.** Check the [projection acceptance cases](PROJECTION.md#acceptance-cases) using temporary files, including altered permissions and sensitive markers. Run formatting, Clippy, tests and a build on Linux, macOS and Windows in CI. Record platform gaps explicitly.
-
-The workspace already has a pure core and a CLI. Add modules and dependencies as these steps need them. M2 needs no daemon service, SQLite database, network access, live sensors, IPC, model calls or harness credentials.
+[Projection v1](PROJECTION.md) specifies the inputs, arithmetic and controls. The [core](../crates/reverie-core/src/projection/mod.rs) projects one bounded snapshot and calls the shared [gate](../crates/reverie-core/src/gate.rs). The simulator continues to a grant for its fake consumer. A dry run returns at evaluation.
 
 ### Completion demonstration
 
-From a disposable home, initialize the defaults and show silence. Add a reviewed pair of cards and authorize a small notes directory. Show the match evidence, individual scores, pair score and proposed payload. Then close the task, withdraw consent and change a card revision in separate runs. Each run must explain the resulting silence or validation error. Compare the home before and after each dry run to demonstrate that it stayed unchanged.
+Run the [CLI acceptance tests](../crates/reverie-cli/tests/projection.rs) from the repository root.
+
+```sh
+cargo test --locked -p reverie-cli --test projection
+```
+
+The fixtures initialize temporary homes with no memory access. With two approved cards and two independent notes, each singleton scores 0.65 and the pair scores 0.85. Closing the task or withdrawing consent restores silence. Editing a pinned revision without review fails the scan. The tests compare file contents and modification times before and after each dry run, including the error cases.
+
+On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model both --seed 42 --json` report was byte-identical before and after the gate split and on repeat. The SHA-256 was `ca8aa76f3dee94428245df85f32ec259d7cdc9b037526d6a1aadb337d1c420f7`.
+
+[CI](../.github/workflows/ci.yml) covers formatting, Clippy, tests and release builds on Linux, macOS and Windows. Linux was exercised locally. The macOS and Windows targets passed cross-target checks and Clippy. Native filesystem and build results on those two platforms remain to be verified in CI.
 
 ## After projection
 
-**M3 — Observe over time.** Introduce SQLite for durable evidence and model state. Revisit permitted memories under bounded sampling and retention limits. Track source age independently of scan time. Test restart, sleep, clock changes, deletion, revocation and pruning. Report rejected as well as selected proposals so an owner can inspect quiet periods. Collect cost measurements here, before live delivery.
+**M3 — Observe over time.** The [observation guide](OBSERVATION.md) describes the SQLite snapshot, replay rules and measured costs. The [core tests](../crates/reverie-core/src/projection/tests.rs) cover suspend, clock rollback, sampling and expiry. The [CLI tests](../crates/reverie-cli/tests/observation.rs) exercise restarts, read-only status, deletion, revocation, pruning, lock contention and transaction rollback.
 
 **M4 — Authorize one writer.** Implement the [delivery state machine](ARCHITECTURE.md#delivery). Race an interactive wrapper, subscriber, inbox reader and hook. Inject failure before and after every durable transition. An unclaimed offer can expire freely. An uncertain grant blocks further writers until reconciled. Test duplicate feedback, stale consumers and repair of exported views.
 
