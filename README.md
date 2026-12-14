@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
+Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can run eight reference scenarios and an optional feed experiment, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
 
 ## Try a read-only preview
 
@@ -30,6 +30,8 @@ cargo run --locked -- status --json
 
 The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has no authorized notes. For continuous observation, run `cargo run --locked -- daemon` in the foreground and use Ctrl+C to stop it. Each process starts with a 30-second grace period, including `--once`. [The observation guide](docs/OBSERVATION.md) covers sampling, replay, privacy and a worked example.
 
+To compare external observations with memory alone, try `cargo run --locked -- sim --scenario sources --model both --seed 42 --trace`. The [M6a guide](docs/SOURCES.md#try-two-local-mirrors) runs a local RSS and Atom example. Feed observation requires explicit permission and runs only with delivery disabled.
+
 ## Exercise local delivery
 
 The [M4 guide](docs/DELIVERY.md) walks through a grant, a feedback retry and recovery from an uncertain writer in a disposable home. The coordinator shares one writer slot across interactive, manual, subscriber, inbox and hook stand-ins. It never runs a real hook or sends a notification.
@@ -43,7 +45,7 @@ cargo test --locked -p reverie-cli --bin reverie observer::delivery
 
 ## Try a supervised identity
 
-The [M5 guide](docs/HARNESS.md) starts with a disposable workspace. Use `reverie shadow` to compare observation-only proposals with routine wake times. With owner approval, `reverie wrap -- codex` holds the interactive lease and `reverie codex` competes for that same slot to handle at most one spark. The daemon never starts a session automatically. Codex can use a model provider and incur charges.
+The [M5 guide](docs/HARNESS.md) starts with a disposable workspace. Use `reverie shadow` to compare observation-only proposals with routine wake times. For homes already using local delivery, [`reverie shadow --issue`](docs/RECURRENCE.md#issue-shadow) flags possible repeats without changing which sparks run. With owner approval, `reverie wrap -- codex` holds the interactive lease and `reverie codex` competes for that same slot to handle at most one spark. The daemon never starts a session automatically. Codex can use a model provider and incur charges.
 
 Run `cargo test --locked -p reverie-cli --test harness` to exercise the integration offline with a local stand-in.
 

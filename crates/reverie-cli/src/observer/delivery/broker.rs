@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
+use super::super::shadow::{IssueSample, Stage};
 use super::super::store::{self, Failure, INVALID, Result};
 use super::protocol::{Proof, Reply, Request};
 use crate::{
@@ -73,7 +74,7 @@ pub(super) fn read(db: &Connection) -> Result<(Coordinator, bool)> {
 }
 
 pub(crate) fn view(db: &Connection, owner: &Authority, now: u64) -> Result<Option<View>> {
-    if store::version(db)? != 2 {
+    if !store::coordinated(db)? {
         return Ok(None);
     }
     let (mut state, dirty) = read(db)?;
@@ -352,8 +353,10 @@ pub(super) fn transact(
     if !policy.enabled() {
         return Err(Failure("delivery_disabled"));
     }
-    if store::version(&tx)? == 1 {
+    if !store::coordinated(&tx)? {
+        let schema = store::version(&tx)?;
         tx.execute_batch(include_str!("schema.sql"))?;
+        tx.pragma_update(None, "user_version", schema + 1)?;
         tx.execute(
             "INSERT INTO coordinator VALUES(1,?,NULL,1)",
             [serde_json::to_string(&Coordinator::default())?],
@@ -382,22 +385,15 @@ pub(super) fn transact(
     let poll = matches!(action, Action::Poll);
     let claim = matches!(&action,Action::Client(Request::Claim{writer,offer_id,..}) if
         policy.permits(*writer) && state.available().is_ok() && state.offer().is_some_and(|o|o.offer_id==*offer_id));
-    let cycle = if poll || claim {
+    let frame = (poll || claim).then(|| state.frame());
+    let cycle = if let Some(frame) = frame.as_ref() {
         let notes = owner
             .notes(location)
             .map_err(|_| Failure("incomplete_scan"))?;
-        let frame = state.frame();
-        let cycle = store::scan(
-            &tx,
-            location,
-            &owner,
-            &notes,
-            reading,
-            Some((clock, &frame)),
-        )?;
+        let cycle = store::scan(&tx, location, &owner, &notes, reading, Some((clock, frame)))?;
         tx.execute(
             "UPDATE coordinator SET frame=?",
-            [serde_json::to_string(&frame)?],
+            [serde_json::to_string(frame)?],
         )?;
         Some(cycle)
     } else {
@@ -418,6 +414,23 @@ pub(super) fn transact(
         Action::Maintain => Reply::Updated,
         Action::Client(req) => request(&tx, &mut state, &owner, req, cycle.as_ref())?,
     };
+    // The baseline has already chosen the offer or granted the writer.
+    // Compare using the immutable pre-grant evidence and handled history.
+    if let (Some(cycle), Some(frame)) = (&cycle, &frame) {
+        let stage = match &reply {
+            _ if poll => Some(Stage::Poll),
+            Reply::Granted { context, .. } => Some(Stage::Grant {
+                generation: context.generation,
+            }),
+            _ => None,
+        };
+        let sample = stage.map(|stage| IssueSample {
+            scope: owner.scope.clone(),
+            stage,
+            change: owner.cards.issue_shadow(cycle, frame),
+        });
+        store::record_decision(&tx, &owner, cycle, sample)?;
+    }
     // Prune revoked cards even if feedback arrived after withdrawal.
     state
         .model

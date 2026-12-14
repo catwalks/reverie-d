@@ -18,4 +18,3 @@ CREATE TABLE delivery_events (
     event TEXT NOT NULL,
     outbox INTEGER NOT NULL CHECK (outbox IN (0,1))
 ) STRICT;
-PRAGMA user_version=2;

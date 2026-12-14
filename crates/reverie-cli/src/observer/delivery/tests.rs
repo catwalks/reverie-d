@@ -1,5 +1,7 @@
 //! Fault injection exists only in this unit-test executable. Exit without
 //! destructors to leave real SQLite rollback journals and half-written views.
+mod recurrence;
+
 use std::{env, fs, process::Command};
 
 use reverie_core::delivery::{Coordinator, Writer};
@@ -31,6 +33,11 @@ fn crash_worker() {
         return;
     }
     let home = Location::home(false).unwrap();
+    if let Some(case) = step.get("recurrence") {
+        let result = recurrence::run(&home, case);
+        fs::write("reply", serde_json::to_vec(&result).unwrap()).unwrap();
+        return;
+    }
     let action = match step.as_str() {
         Some("repair") => return export::repair(&home).unwrap(),
         Some("poll" | "restart") => Action::Poll,

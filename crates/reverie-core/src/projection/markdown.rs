@@ -29,7 +29,7 @@ fn bare_url(word: &str) -> bool {
             .is_some_and(|s| s.eq_ignore_ascii_case("mailto:"))
 }
 
-fn normalized(text: &str, mask_urls: bool) -> String {
+pub(super) fn normalized(text: &str, mask_urls: bool) -> String {
     text.chars()
         .map(|c| if separator(c) { ' ' } else { c })
         .nfkc()
@@ -153,6 +153,15 @@ pub(super) fn extract(
         | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
         | Options::ENABLE_WIKILINKS;
     for note in notes {
+        // An explicit provenance declaration can only remove support.
+        if note
+            .lines()
+            .next()
+            .is_some_and(|s| s.trim_start_matches('\u{feff}').trim() == "<!-- reverie:external -->")
+        {
+            counts.excluded_blocks += 1;
+            continue;
+        }
         // Tight lists omit paragraph events. A loose item's multiple paragraphs
         // still contribute to that one item, independently of its nested items.
         let mut stack: Vec<Fragment> = Vec::new();

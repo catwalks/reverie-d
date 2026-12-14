@@ -10,13 +10,14 @@ use reverie_core::projection::history::{Limits, Scan};
 use reverie_core::projection::{Blocks, Error, Lexicon, Report, revision, valid_id};
 use serde::{Deserialize, Serialize};
 
+use crate::feeds::External;
 use crate::files::{self, Location};
 
 const CONFIG_BYTES: usize = 1 << 20;
 const LEXICON_BYTES: usize = 16 << 20;
 const CONSENT: &str = r#"version = 1
 
-# Authorize only curated local Markdown mirrors. All other sources are off.
+# Authorize only curated local Markdown mirrors. For optional feed snapshots see docs/SOURCES.md.
 [memory]
 roots = []
 max_files = 128
@@ -95,6 +96,8 @@ struct Consent {
     delivery: delivery::Policy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     harness: Option<Harness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external: Option<External>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -213,6 +216,11 @@ fn policy(home: &Dir) -> io::Result<Consent> {
         }
         consent.delivery.wrap = harness.interactive.is_some();
         consent.delivery.codex = harness.codex.is_some();
+    }
+    if let Some(sources) = &mut consent.external
+        && (!sources.validate() || consent.delivery.enabled())
+    {
+        return Err(io::Error::other("invalid_consent"));
     }
     let m = &consent.memory;
     if consent.version != 1
@@ -418,6 +426,9 @@ impl Authority {
     pub fn blocks(&self) -> Blocks {
         self.consent.gate
     }
+    pub fn external(&self) -> Option<&External> {
+        self.consent.external.as_ref()
+    }
     pub fn cap(&self) -> f64 {
         self.consent.memory.signal_cap
     }
@@ -439,6 +450,7 @@ impl Authority {
     ) -> Scan<'a> {
         Scan {
             notes,
+            feeds: None,
             max_fragments: self.consent.memory.max_fragments,
             signal_cap: self.cap(),
             blocks: self.blocks(),

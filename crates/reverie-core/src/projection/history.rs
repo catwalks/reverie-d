@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::sources::{FeedBatch, FeedStats, Occurrence};
 use super::{Blocks, Counts, Decision, Error, Lexicon, OpaqueRef, Rule, Score, markdown, matching};
+use crate::delivery::Frame;
 use crate::evidence::Observation;
 use crate::{Channel, DAY, Model, Reason};
 
@@ -157,11 +159,13 @@ pub struct History {
     pub clock: Option<Clock>,
     pub serial: u64,
     pub origins: BTreeMap<Fingerprint, Origin>,
+    pub external: BTreeMap<Fingerprint, Occurrence>,
     pub suppress_unknown_until: u64,
 }
 
 pub struct Scan<'a> {
     pub notes: &'a [String],
+    pub feeds: Option<&'a FeedBatch>,
     pub max_fragments: usize,
     pub signal_cap: f64,
     pub blocks: Blocks,
@@ -180,6 +184,8 @@ pub struct Activity {
     pub removed: usize,
     pub pruned: usize,
     pub suppressed: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<FeedStats>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -194,7 +200,7 @@ pub struct Summary {
     pub proposed_score: Option<f64>,
 }
 
-/// A retained observation is always from the memory channel in version 1.
+/// Replay always uses the original channel, including for a mirrored item.
 #[derive(Debug, Serialize)]
 pub struct Trace {
     #[serde(skip)]
@@ -212,12 +218,20 @@ pub struct Trace {
 }
 
 impl Trace {
-    pub fn memory(id: u64, card: String, at: u64, expires: u64, signal: f64, valence: f64) -> Self {
+    pub fn new(
+        channel: Channel,
+        id: u64,
+        card: String,
+        at: u64,
+        expires: u64,
+        signal: f64,
+        valence: f64,
+    ) -> Self {
         Self {
             id,
             origin: OpaqueRef(format!("ref_{id:019}")),
             card,
-            channel: Channel::Memory,
+            channel,
             at,
             expires,
             signal,
@@ -240,6 +254,50 @@ pub struct Cycle {
     pub candidates: Vec<Score>,
 }
 
+/// Diagnostic only. No issue, card or evidence identifiers leave the evaluator.
+/// A missing replacement means no other eligible candidate would win.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct IssueChange {
+    pub support_count: usize,
+    pub replacement_score: Option<f64>,
+}
+
+impl Lexicon {
+    /// Compare against the same pre-grant frame and already ranked candidates.
+    /// Never re-score, mutate the winner or combine support from separate grants.
+    pub fn issue_shadow(&self, cycle: &Cycle, frame: &Frame) -> Option<IssueChange> {
+        let covered = |candidate: &Score| {
+            self.cards
+                .get(&candidate.issue)
+                .is_some_and(|card| card.header.kind == super::CardKind::OpenLoop)
+                && frame.handled.iter().any(|prior| {
+                    prior.until > cycle.summary.clock.at
+                        && prior.issue == candidate.issue
+                        && prior.cards.iter().all(|id| self.approved(id))
+                        && candidate
+                            .origins
+                            .iter()
+                            .all(|origin| prior.origins.iter().any(|id| id == origin.as_str()))
+                })
+        };
+        let winner = cycle
+            .candidates
+            .iter()
+            .find(|c| c.reason == Reason::Winner)?;
+        if !covered(winner) {
+            return None;
+        }
+        let replacement = cycle
+            .candidates
+            .iter()
+            .find(|c| c.reason == Reason::Outranked && !covered(c));
+        Some(IssueChange {
+            support_count: winner.origins.len(),
+            replacement_score: replacement.map(|c| c.score),
+        })
+    }
+}
+
 impl History {
     /// Called on scratch state. Commit the entire result or discard the change.
     pub fn observe(
@@ -257,10 +315,13 @@ impl History {
         lexicon: &Lexicon,
         scan: Scan<'_>,
         clock: Clock,
-        frame: Option<&crate::delivery::Frame>,
+        frame: Option<&Frame>,
     ) -> Result<Cycle, Error> {
         if self.clock.is_some_and(|last| clock.at < last.at) {
             return Err(Error::InvalidHistory);
+        }
+        if frame.is_some() && scan.feeds.is_some() {
+            return Err(Error::InvalidLimits);
         }
         if !scan.limits.valid()
             || scan.max_fragments == 0
@@ -274,6 +335,8 @@ impl History {
         };
         let groups = markdown::extract(scan.notes, scan.max_fragments, &mut counts)?;
         let mut activity = Activity::default();
+        let matcher = matching::Matcher::new(lexicon);
+        let mut external = self.project_feeds(&scan, clock, lexicon, &matcher, &mut counts)?;
         let prior_serial = self.serial;
         let mut absent = std::mem::take(&mut self.origins);
         let mut pending = vec![];
@@ -281,6 +344,21 @@ impl History {
 
         for (key, copies) in groups {
             let digest = fingerprint(scan.salt, &key);
+            if external.copied(scan.salt, &key) {
+                // A continuously visible copy must not acquire a new, trusted
+                // memory identity when its feed disappears or is revoked.
+                let mut entry = absent.remove(&digest).unwrap_or(Origin::EXPIRED);
+                entry.present = true;
+                entry.expires = entry
+                    .expires
+                    .min(entry.first_seen.saturating_add(scan.limits.retention_s));
+                if entry.expires <= clock.at {
+                    entry = Origin::EXPIRED;
+                }
+                self.origins.insert(digest, entry);
+                external.stats.memory_echoes += 1;
+                continue;
+            }
             let kind = copies.kind(&mut counts);
             let mut entry = if let Some(old) = absent.remove(&digest) {
                 old
@@ -325,8 +403,8 @@ impl History {
             activity.sampled += 1;
         }
 
-        let matcher = matching::Matcher::new(lexicon);
-        let mut traces = vec![];
+        let mut traces = external.traces;
+        activity.external = scan.feeds.map(|_| external.stats);
         for (digest, key, kind) in eligible {
             let entry = self.origins[&digest];
             if !entry.sampled {
@@ -338,7 +416,8 @@ impl History {
                 if rule == Rule::Fallback {
                     counts.fallbacks += usize::from(signal > 0.0);
                 } else if signal > 0.0 {
-                    let mut trace = Trace::memory(
+                    let mut trace = Trace::new(
+                        Channel::Memory,
                         entry.id,
                         card.to_owned(),
                         entry.first_seen,
@@ -366,7 +445,10 @@ impl History {
             traces,
             clock,
             scan.blocks,
-            scan.signal_cap,
+            Caps {
+                memory: scan.signal_cap,
+                external: scan.feeds.map(|f| f.signal_cap),
+            },
             (counts, activity),
             frame,
         )
@@ -407,6 +489,11 @@ impl History {
     }
 }
 
+pub struct Caps {
+    pub memory: f64,
+    pub external: Option<f64>,
+}
+
 impl Lexicon {
     /// Rebuild from the authorized evidence in original observation order.
     /// A status reader can reproduce the committed decision without reading notes.
@@ -415,9 +502,9 @@ impl Lexicon {
         mut traces: Vec<Trace>,
         clock: Clock,
         blocks: Blocks,
-        cap: f64,
+        caps: Caps,
         (mut counts, activity): (Counts, Activity),
-        frame: Option<&crate::delivery::Frame>,
+        frame: Option<&Frame>,
     ) -> Result<Cycle, Error> {
         counts.inactive_edges = 0;
         let mut gate = self.gate(blocks, &mut counts)?;
@@ -430,11 +517,17 @@ impl Lexicon {
             let mut batch = Vec::with_capacity(group.len());
             for trace in group {
                 let card = self.cards.get(&trace.card).ok_or(Error::InvalidHistory)?;
+                let cap = match trace.channel {
+                    Channel::Memory => caps.memory,
+                    Channel::External if frame.is_none() => {
+                        caps.external.ok_or(Error::InvalidHistory)?
+                    }
+                    _ => return Err(Error::InvalidHistory),
+                };
                 if trace.id == 0
                     || trace.at > clock.at
                     || trace.expires <= clock.at
                     || !(trace.signal > 0.0 && trace.signal <= cap)
-                    || trace.channel != Channel::Memory
                     || trace.valence != card.header.valence
                     || !seen.insert((trace.id, &trace.card))
                 {
@@ -461,7 +554,12 @@ impl Lexicon {
             .iter()
             .map(Score::from_candidate)
             .collect();
-        let decision = Decision::classify(&candidates, counts.files, cap);
+        let inputs = counts.files + usize::from(caps.external.is_some());
+        let decision = Decision::classify(
+            &candidates,
+            inputs,
+            caps.memory.max(caps.external.unwrap_or_default()),
+        );
         let mut rejection_reasons = BTreeMap::new();
         for candidate in &candidates {
             if candidate.reason != Reason::Winner {

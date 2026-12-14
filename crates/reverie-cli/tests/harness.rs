@@ -255,6 +255,10 @@ fn only_the_stopped_consumer_can_apply_its_choice() {
         assert_eq!(view["spent"], 1);
         assert!(view["writer"].is_null());
         assert!((view["threshold"].as_f64().unwrap() - expected).abs() < 0.0001);
+        let shadow: Value = serde_json::from_str(&h.ok(&["shadow", "--issue", "--json"])).unwrap();
+        assert_eq!(shadow["mode"], "harness");
+        assert_eq!(shadow["grants"]["total"], 1);
+        assert_eq!(shadow["disagreements"], json!([]));
         let events = h.read("sparks.jsonl");
         assert_eq!(events.matches("\"completed\"").count(), 1);
         for secret in [

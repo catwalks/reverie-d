@@ -1,6 +1,7 @@
 //! Offline simulation, owner-controlled previews and observation.
 #![forbid(unsafe_code)]
 
+mod feeds;
 mod files;
 mod home;
 mod observer;
@@ -17,7 +18,7 @@ use reverie_core::{Model, Run, SCENARIOS, run};
 #[command(
     name = "reverie",
     version,
-    about = "Evaluate local memory and coordinate opt-in writers"
+    about = "Observe approved memory and feeds or coordinate opt-in writers"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -26,7 +27,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Compare observation-only polls with optional routine wake times.
+    /// Compare poll timing or review issue-level deduplication in shadow.
     Shadow(observer::Shadow),
     /// Run one approved interactive program under the identity lease.
     Wrap {
@@ -88,7 +89,7 @@ enum Command {
 
 #[derive(Args)]
 struct Options {
-    /// Select one scenario, including its controls. Defaults to the full suite.
+    /// Select one scenario, including its controls. Defaults to the eight reference scenarios. Select sources for M6a.
     #[arg(long, value_parser=SCENARIOS)]
     scenario: Option<String>,
     /// Override each scenario's horizon in virtual days.
@@ -286,7 +287,11 @@ struct Report<'a> {
 fn simulate(options: Options) -> Result<(), io::Error> {
     let mut reports = Vec::new();
     for name in SCENARIOS {
-        if options.scenario.as_deref().is_some_and(|s| s != name) {
+        if options
+            .scenario
+            .as_deref()
+            .map_or(name == "sources", |s| s != name)
+        {
             continue;
         }
         let mut controls = Vec::new();

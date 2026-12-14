@@ -283,11 +283,22 @@ mod history_tests {
         }
 
         fn tick(&mut self, wall: u64, elapsed: Option<u64>, note: &str) -> Cycle {
+            self.scan(wall, elapsed, note, None)
+        }
+
+        fn scan(
+            &mut self,
+            wall: u64,
+            elapsed: Option<u64>,
+            note: &str,
+            feeds: Option<&sources::FeedBatch>,
+        ) -> Cycle {
             self.history
                 .observe(
                     &self.lexicon,
                     Scan {
                         notes: &[note.into()],
+                        feeds,
                         max_fragments: self.max_fragments,
                         signal_cap: self.cap,
                         blocks: Blocks::default(),
@@ -299,6 +310,197 @@ mod history_tests {
                 )
                 .unwrap()
         }
+    }
+
+    fn article(namespace: &str, id: &str, published: u64) -> sources::Item {
+        sources::Item {
+            namespace: namespace.into(),
+            id: id.into(),
+            title: "resume boundary".into(),
+            published,
+            link: None,
+        }
+    }
+
+    fn batch(items: Vec<sources::Item>) -> sources::FeedBatch {
+        sources::FeedBatch {
+            items,
+            signal_cap: 0.65,
+        }
+    }
+
+    #[test]
+    fn unchanged_and_redated_mirrors_expire_at_the_original_deadline() {
+        let mut f = Fixture::new();
+        f.limits.retention_s = 100;
+        let mut items = batch(vec![article("mirror", "m", 140), article("one", "a", 100)]);
+        let first = f.scan(150, None, "", Some(&items));
+        assert_eq!(first.evidence.len(), 1);
+        let original = &first.evidence[0];
+        assert_eq!(
+            (original.at, original.expires, original.channel),
+            (100, 200, Channel::External)
+        );
+        assert_eq!(
+            first.summary.decision,
+            Decision::Rejected(Reason::ExternalOnly)
+        );
+        items.items.reverse();
+        let reversed = f.scan(151, None, "", Some(&items));
+        assert_eq!(reversed.evidence[0].id, original.id);
+        items.items.remove(0);
+        items.items[0].published = 195;
+        let later = f.scan(199, None, "", Some(&items));
+        assert_eq!(later.evidence[0].id, original.id);
+        assert_eq!(later.evidence[0].at, 100);
+        assert!(
+            (later.activations["jobs/resume"] - 0.65 * (-99.0f64 / 3600.0).exp2()).abs() < 1e-12
+        );
+        assert!(f.scan(200, None, "", Some(&items)).evidence.is_empty());
+        assert_eq!(f.history.external.len(), 1);
+        assert!(
+            f.history
+                .external
+                .values()
+                .all(|t| t.serial == 0 && t.at == 0 && t.title == [0; 32])
+        );
+        f.limits.retention_s = 1000;
+        assert!(f.scan(201, None, "", Some(&items)).evidence.is_empty());
+        f.scan(202, None, "", Some(&batch(vec![])));
+        assert!(f.history.external.is_empty());
+    }
+
+    #[test]
+    fn a_new_occurrence_survives_mirroring_and_shares_the_trace_limit() {
+        let mut f = Fixture::new();
+        let mut items = batch(vec![article("one", "a", 100), article("mirror", "m", 110)]);
+        let first = f.scan(140, None, "", Some(&items));
+        items.items.push(article("one", "b", 150));
+        f.limits.max_traces = 1;
+        let later = f.scan(160, None, "", Some(&items));
+        assert_eq!(later.summary.activity.pruned, 1);
+        assert_ne!(later.evidence[0].id, first.evidence[0].id);
+        assert_eq!(later.evidence[0].at, 150);
+        f.limits.max_traces = 3;
+        let mixed = f.scan(161, None, "- [ ] nightly backup", Some(&items));
+        assert_eq!(mixed.evidence.len(), 3);
+        assert_eq!(mixed.evidence[0].id, first.evidence[0].id);
+        assert_eq!(mixed.summary.decision, Decision::Proposed);
+        assert!(f.lexicon.envelope(&mixed, 1).is_none());
+    }
+
+    #[test]
+    fn feed_capacity_and_ambiguous_revisions_never_displace_retained_ids() {
+        let mut f = Fixture::new();
+        let mut edited = article("one", "a", 100);
+        edited.title = "another title".into();
+        let conflict = batch(vec![article("one", "a", 100), edited]);
+        let c = f.scan(100, None, "", Some(&conflict));
+        assert_eq!(c.summary.activity.external.unwrap().withheld, 2);
+        assert!(c.evidence.is_empty());
+        assert!(f.history.external.is_empty());
+        // Distinct, live occurrence IDs with a single shared title and time
+        // consume identity slots but still contribute only one measurement.
+        for offset in (0..sources::MAX_IDENTITIES).step_by(sources::MAX_ITEMS) {
+            let items = batch(
+                (offset..offset + sources::MAX_ITEMS)
+                    .map(|n| article("one", &n.to_string(), 100))
+                    .collect(),
+            );
+            let c = f.scan(100, None, "", Some(&items));
+            assert_eq!(c.evidence.len(), 1);
+            assert_eq!(c.evidence[0].id, 1);
+        }
+        let next = batch(vec![article("one", "new", 101), article("one", "0", 100)]);
+        let c = f.scan(101, None, "", Some(&next));
+        assert_eq!(c.summary.activity.external.unwrap().withheld, 1);
+        assert_eq!(c.evidence.len(), 1);
+        assert_eq!(c.evidence[0].id, 1);
+        assert_eq!(f.history.external.len(), sources::MAX_IDENTITIES);
+    }
+
+    #[test]
+    fn old_memory_is_not_destroyed_by_a_matching_headline() {
+        let mut f = Fixture::new();
+        let memory = f.tick(10, None, PAIR);
+        let mixed = f.scan(20, None, PAIR, Some(&batch(vec![article("one", "a", 20)])));
+        assert_eq!(mixed.summary.activity.external.unwrap().memory_echoes, 1);
+        assert_eq!(mixed.evidence.len(), 2);
+        assert_eq!(mixed.evidence[1].channel, Channel::External);
+        let after = f.tick(30, None, PAIR);
+        let mut baseline = Fixture::new();
+        baseline.tick(10, None, PAIR);
+        let control = baseline.tick(30, None, PAIR);
+        assert_eq!(after.activations, control.activations);
+        assert_eq!(after.summary.proposed_score, control.summary.proposed_score);
+        assert_eq!(after.evidence[1].id, memory.evidence[1].id);
+        assert_eq!(after.evidence[1].at, 10);
+        assert!(f.history.external.is_empty());
+    }
+
+    #[test]
+    fn issue_shadow_requires_one_unexpired_approved_target_covering_all_support() {
+        use crate::delivery::{Frame, Target};
+        let mut f = Fixture::new();
+        let cycle = f.tick(100, None, PAIR);
+        let winner = Target::winner(&cycle).unwrap();
+        let mut old = winner.clone();
+        old.cards = vec![winner.issue.clone()];
+        let compare = |handled| {
+            f.lexicon.issue_shadow(
+                &cycle,
+                &Frame {
+                    handled,
+                    ..Frame::default()
+                },
+            )
+        };
+        let mut left = old.clone();
+        let mut right = old.clone();
+        left.origins.remove(0);
+        right.origins.pop();
+        assert_eq!(compare(vec![left.clone()]), None);
+        assert_eq!(compare(vec![left, right]), None);
+        assert_eq!(
+            compare(vec![Target {
+                until: 100,
+                ..old.clone()
+            }]),
+            None
+        );
+        assert_eq!(
+            compare(vec![Target {
+                issue: "another".into(),
+                ..old.clone()
+            }]),
+            None
+        );
+        assert_eq!(
+            compare(vec![Target {
+                cards: vec!["withdrawn".into()],
+                ..old.clone()
+            }]),
+            None
+        );
+        old.origins.push("another".into());
+        let change = compare(vec![old]).unwrap();
+        assert_eq!(change.support_count, 2);
+        assert_eq!(change.replacement_score, None);
+        assert_eq!(Target::winner(&cycle), Some(winner));
+    }
+
+    #[test]
+    fn an_ordinary_concept_id_is_not_an_open_question() {
+        use crate::delivery::{Frame, Target};
+        let mut f = Fixture::new();
+        let cycle = f.tick(100, None, LINK);
+        let mut prior = Target::winner(&cycle).unwrap();
+        prior.cards.push("loops/backup".into());
+        let frame = Frame {
+            handled: vec![prior],
+            ..Frame::default()
+        };
+        assert_eq!(f.lexicon.issue_shadow(&cycle, &frame), None);
     }
 
     const LINK: &str = "[[jobs/resume]]";

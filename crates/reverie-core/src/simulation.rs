@@ -290,6 +290,23 @@ fn verify(c: &Case, trace: &[Decision<'static>], model: Model, end: u64) -> Resu
                     .iter()
                     .all(|r| !r.fresh && r.channel == crate::Channel::External)
             }),
+            ("syndication" | "unaccompanied", t) => {
+                use crate::evidence::Admission;
+                let evidence = &d.state[RESUME].evidence;
+                let admission = match t {
+                    1 | 60 => Admission::Accepted,
+                    2 | 3 => Admission::Duplicate,
+                    4 => Admission::Replay,
+                    _ => continue,
+                };
+                d.inputs[0].admission == admission
+                    && evidence.len() == if t == 60 { 2 } else { 1 }
+                    && evidence[0].at == 1
+                    && evidence
+                        .iter()
+                        .all(|s| s.channel == crate::Channel::External)
+                    && candidate(RESUME).is_some_and(|c| c.reason == Reason::ExternalOnly)
+            }
             ("ordered", 0) => candidate("familiar").is_some_and(|c| close(c.score, 0.225)),
             ("recovery", 1) => close(d.threshold, 0.75),
             ("recovery", 3) => d.threshold > 0.79,

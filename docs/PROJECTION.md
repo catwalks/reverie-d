@@ -54,7 +54,7 @@ The optional `[gate]` table supports static blocks. Either `paused = true` or a 
 
 The [file reader](../crates/reverie-cli/src/files.rs) walks directories one component at a time and rejects parent traversal, symlinks, reparse points and multiply linked input files. Use local paths and keep the mirrors stable during a scan. Each file is read through one open handle. Concurrent edits across several files are outside the snapshot guarantee.
 
-Only use mirrors approved as local memory. Mixed transcripts, quoted feed archives and inputs of unknown provenance are outside M2. If the adapter knows that a fragment derives from an external item, it cannot relabel that item as independent memory. Directory membership alone cannot establish authorship. The [owner and agent trust assumptions](ARCHITECTURE.md#11-owner-policy-and-agent-configuration) apply.
+Only use mirrors approved as local memory. Mixed transcripts, quoted feed archives and inputs of unknown provenance are outside M2. If the adapter knows that a fragment derives from an external item, it cannot relabel that item as independent memory. Directory membership alone cannot establish authorship. A first line containing `<!-- reverie:external -->` excludes the whole document from memory projection, including dry runs. The [owner and agent trust assumptions](ARCHITECTURE.md#11-owner-policy-and-agent-configuration) apply.
 
 ### Approved card revisions
 
@@ -160,7 +160,7 @@ The scheduler lost a timer at the resume boundary.
 
 Each singleton falls below 0.70. The two origins are distinct and the cards are related. At zero habituation their pair scores $(0.65 + 0.65)/2 + 0.20 = 0.85$. The preview can now show the approved question alongside the approved description of a resume boundary. The source sentences stay private.
 
-This reproduces the [memory-only control](SIMULATION.md#worked-scenario--resume) from text. The linked feed case belongs to M6. No external item is needed here.
+This reproduces the [memory-only control](SIMULATION.md#worked-scenario--resume) from text. The [M6a observer](SOURCES.md) can combine the question with an approved feed snapshot. No external item is needed here.
 
 ## 6. Preview and diagnostics
 

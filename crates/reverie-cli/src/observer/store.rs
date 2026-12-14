@@ -5,13 +5,16 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
+use reverie_core::Channel;
 use reverie_core::delivery::Frame;
 use reverie_core::projection::Error;
 use reverie_core::projection::history::{
-    Cycle, Fingerprint, History, Origin, Reading, Summary, Trace,
+    Caps, Cycle, Fingerprint, History, Origin, Reading, Summary, Trace,
 };
+use reverie_core::projection::sources::{MAX_IDENTITIES, Occurrence};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
+use super::shadow::IssueSample;
 use crate::files::Location;
 use crate::home::{self, Authority};
 
@@ -57,7 +60,7 @@ pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match (id, version) {
-        (0x52565244, 1 | 2) => Ok(()),
+        (0x52565244, 1..=4) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -113,21 +116,28 @@ pub(super) fn load(db: &Connection) -> Result<History> {
         clock,
         serial,
         origins,
+        external: BTreeMap::new(),
         suppress_unknown_until,
     })
 }
 
-// The optional tag distinguishes comparable, observation-only polls from
-// older, mixed or coordinated history. It is never part of status output.
+// Diagnostics are private additions to bounded summaries. Legacy rows
+// without coverage tags remain readable but do not count as agreements.
 #[derive(serde::Serialize, serde::Deserialize)]
-struct Recorded<T> {
+pub(super) struct Recorded<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     observation_scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<IssueSample>,
     #[serde(flatten)]
-    summary: T,
+    pub summary: T,
 }
 
-pub(super) fn shadow(location: &Location, owner: &Authority, now: u64) -> Result<Vec<Summary>> {
+pub(super) fn shadow(
+    location: &Location,
+    owner: &Authority,
+    now: u64,
+) -> Result<Vec<Recorded<Summary>>> {
     let Some(path) = location.database(false).map_err(|_| INVALID)? else {
         return Ok(vec![]);
     };
@@ -141,18 +151,89 @@ pub(super) fn shadow(location: &Location, owner: &Authority, now: u64) -> Result
     let mut recent = vec![];
     for row in stmt.query_map([limits.max_decisions], |r| r.get::<_, String>(0))? {
         let record: Recorded<Summary> = serde_json::from_str(&row?)?;
-        if record.observation_scope.as_ref() == Some(&owner.scope)
+        let scope = if owner.delivery().enabled() {
+            record.issue.as_ref().map(|sample| &sample.scope)
+        } else {
+            record.observation_scope.as_ref()
+        };
+        if scope == Some(&owner.scope)
             && record.summary.clock.at.saturating_add(limits.retention_s) > now
         {
-            recent.push(record.summary);
+            recent.push(record);
         }
     }
     Ok(recent)
 }
 
+// v1 / v2 are the original observer / coordinator. Adding feeds upgrades
+// each independently to v3 / v4. Older binaries reject these versions.
+pub(super) fn coordinated(db: &Connection) -> Result<bool> {
+    Ok(matches!(version(db)?, 2 | 4))
+}
+
+fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<()> {
+    if version(db)? < 3
+        || db.query_row("SELECT feeds FROM meta", [], |r| r.get::<_, String>(0))? != scope
+    {
+        return Ok(());
+    }
+    let mut stmt = db.prepare(
+        "SELECT fingerprint,serial,namespace,title,link,at,expires FROM feed_origins LIMIT ?",
+    )?;
+    let mut rows = stmt.query([MAX_IDENTITIES + 1])?;
+    while let Some(r) = rows.next()? {
+        let origin = Occurrence {
+            serial: r.get(1)?,
+            namespace: r.get(2)?,
+            title: r.get(3)?,
+            link: r.get(4)?,
+            at: r.get(5)?,
+            expires: r.get(6)?,
+        };
+        if history.external.len() >= MAX_IDENTITIES
+            || origin.serial > history.serial
+            || (origin.serial != 0
+                && history
+                    .clock
+                    .is_none_or(|last| origin.at > last.at || origin.expires <= last.at))
+        {
+            return Err(INVALID);
+        }
+        history.external.insert(r.get(0)?, origin);
+    }
+    Ok(())
+}
+
+fn save_sources(db: &Connection, owner: &Authority, history: &History) -> Result<()> {
+    let schema = version(db)?;
+    if schema < 3 {
+        if owner.external().is_none() {
+            return Ok(());
+        }
+        db.execute_batch(include_str!("sources.sql"))?;
+        db.pragma_update(None, "user_version", schema + 2)?;
+    }
+    db.execute(
+        "UPDATE meta SET feeds=?",
+        [owner.external().map(|f| f.scope()).unwrap_or_default()],
+    )?;
+    db.execute("DELETE FROM feed_origins", [])?;
+    let mut insert = db.prepare("INSERT INTO feed_origins VALUES(?,?,?,?,?,?,?)")?;
+    for (key, o) in &history.external {
+        insert.execute(params![
+            key,
+            o.serial,
+            o.namespace,
+            o.title,
+            o.link,
+            o.at,
+            o.expires
+        ])?;
+    }
+    Ok(())
+}
+
 fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) -> Result<()> {
-    let limits = owner.limits();
-    let now = cycle.summary.clock.at;
     db.execute(
         "UPDATE meta SET scope=?,roots=?,serial=?,suppress_until=? WHERE singleton=1",
         params![
@@ -162,6 +243,7 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
             history.suppress_unknown_until
         ],
     )?;
+    save_sources(db, owner, history)?;
     db.execute_batch("DELETE FROM origins; DELETE FROM evidence; DELETE FROM activations;")?;
     let mut insert = db.prepare("INSERT INTO origins VALUES(?,?,?,?,?,?)")?;
     for (digest, origin) in &history.origins {
@@ -174,20 +256,41 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
             origin.present
         ])?;
     }
-    let mut insert = db.prepare("INSERT INTO evidence VALUES(?,?,'memory',?,?,?,?)")?;
+    let mut insert = db.prepare("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)")?;
     for t in &cycle.evidence {
-        insert.execute(params![t.id, t.card, t.at, t.expires, t.signal, t.valence])?;
+        let channel = match t.channel {
+            Channel::Memory => "memory",
+            Channel::External if owner.external().is_some() => "external",
+            _ => return Err(INVALID),
+        };
+        insert.execute(params![
+            t.id, t.card, channel, t.at, t.expires, t.signal, t.valence
+        ])?;
     }
     let mut insert = db.prepare("INSERT INTO activations VALUES(?,?)")?;
     for (card, activation) in &cycle.activations {
         insert.execute(params![card, activation])?;
     }
+    Ok(())
+}
+
+// Called once per scan, in the same transaction, after the broker knows
+// whether a claim actually won. Denied rescans retain their normal summary.
+pub(super) fn record_decision(
+    db: &Connection,
+    owner: &Authority,
+    cycle: &Cycle,
+    issue: Option<IssueSample>,
+) -> Result<()> {
+    let limits = owner.limits();
+    let now = cycle.summary.clock.at;
     db.execute(
         "INSERT INTO decisions(at,summary) VALUES(?,?)",
         params![
             now,
             serde_json::to_string(&Recorded {
                 observation_scope: (cycle.mode == "observation_only").then(|| owner.scope.clone()),
+                issue,
                 summary: &cycle.summary,
             })?
         ],
@@ -214,7 +317,8 @@ pub(super) fn observe(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     schema(&tx, true)?;
     let cycle = scan(&tx, location, owner, notes, reading, None)?;
-    if version(&tx)? == 2 {
+    record_decision(&tx, owner, &cycle, None)?;
+    if coordinated(&tx)? {
         tx.execute("UPDATE coordinator SET frame=NULL", [])?;
     }
     tx.commit()?;
@@ -238,7 +342,18 @@ pub(super) fn scan(
             Ok((r.get(0)?, r.get(1)?))
         })?;
     let mut history = load(tx)?;
-    let scan = owner.scan(notes, &salt, roots != owner.roots);
+    let feeds = if let Some(config) = owner.external() {
+        load_sources(tx, &mut history, &config.scope())?;
+        Some(
+            config
+                .read(location)
+                .map_err(|_| Failure("incomplete_scan (invalid or unsafe feed)"))?,
+        )
+    } else {
+        None
+    };
+    let mut scan = owner.scan(notes, &salt, roots != owner.roots);
+    scan.feeds = feeds.as_ref();
     let mut cycle = match delivery {
         Some((clock, frame)) => history.observe_at(&owner.cards, scan, clock, Some(frame)),
         None => history.observe(&owner.cards, scan, reading),
@@ -301,12 +416,26 @@ pub(super) fn status(
         return Ok((Snapshot::NeedsScan, delivery));
     }
     let last = recent.remove(0);
-    let mut stmt = tx.prepare(
-        "SELECT origin,card,at,expires,signal,valence FROM evidence WHERE channel='memory'",
-    )?;
+    if owner.external().is_some() && tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM evidence e WHERE
+          (e.channel='external' AND NOT EXISTS(SELECT 1 FROM feed_origins f
+              WHERE f.serial=e.origin AND f.at=e.at AND f.expires=e.expires))
+          OR (e.channel='memory' AND NOT EXISTS(SELECT 1 FROM origins m
+              WHERE m.serial=e.origin AND m.first_seen=e.at AND m.expires=e.expires AND m.present)))",
+        [], |r| r.get::<_, bool>(0))? {
+        return Err(INVALID);
+    }
+    let mut stmt =
+        tx.prepare("SELECT origin,card,at,expires,signal,valence,channel FROM evidence")?;
     let traces = stmt
         .query_map([], |r| {
-            Ok(Trace::memory(
+            let channel = match r.get::<_, String>(6)?.as_str() {
+                "memory" => Channel::Memory,
+                "external" => Channel::External,
+                _ => return Err(rusqlite::Error::InvalidQuery),
+            };
+            Ok(Trace::new(
+                channel,
                 r.get(0)?,
                 r.get(1)?,
                 r.get(2)?,
@@ -322,7 +451,7 @@ pub(super) fn status(
     if traces.iter().any(|t| t.expires <= now) {
         return Ok((Snapshot::NeedsScan, delivery));
     }
-    let frame: Option<Frame> = if version(&tx)? == 2 {
+    let frame: Option<Frame> = if coordinated(&tx)? {
         let data: Option<String> =
             tx.query_row("SELECT frame FROM coordinator", [], |r| r.get(0))?;
         data.map(|s| serde_json::from_str(&s)).transpose()?
@@ -335,7 +464,10 @@ pub(super) fn status(
             traces,
             last.clock,
             owner.blocks(),
-            owner.cap(),
+            Caps {
+                memory: owner.cap(),
+                external: owner.external().map(|f| f.signal_cap),
+            },
             (last.counts, last.activity),
             frame.as_ref(),
         )

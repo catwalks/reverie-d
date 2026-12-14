@@ -23,6 +23,7 @@ interprocess = "2.4"
 tempfile = "3"
 getrandom = "0.4"
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+roxmltree = "0.21"
 
 [target.'cfg(windows)'.dependencies]
 widestring = "1"

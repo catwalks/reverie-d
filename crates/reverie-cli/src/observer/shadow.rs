@@ -1,24 +1,27 @@
-//! Compare observed polls with operator-supplied times. No schedule access,
-//! inferred grants, counterfactual feedback or correction for unobserved time.
+//! Read-only comparisons of retained decisions. Never infer grants from polls
+//! or simulate feedback from the alternative policy.
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
 use clap::Args;
 use reverie_core::projection::Decision;
-use reverie_core::projection::history::Summary;
-use serde::Serialize;
+use reverie_core::projection::history::{IssueChange, Summary};
+use serde::{Deserialize, Serialize};
 
 use super::{home, location, preview, store, wall};
 
 #[derive(Args)]
 pub(crate) struct Shadow {
+    /// Review issue-level deduplication on coordinated polls and actual grants.
+    #[arg(long, conflicts_with_all = ["wake", "window"])]
+    issue: bool,
     /// Existing routine wake in Unix seconds. Repeat for each wake.
     #[arg(long, value_name = "SECONDS")]
     wake: Vec<u64>,
     /// Maximum time difference on either side for an overlap, in seconds.
     #[arg(long, default_value_t = 300)]
     window: u64,
-    /// Print JSON, including the wall time of every proposed poll.
+    /// Print the selected report as JSON.
     #[arg(long)]
     json: bool,
 }
@@ -43,7 +46,7 @@ fn near(times: &[u64], time: u64, window: u64) -> bool {
 }
 
 impl Shadow {
-    fn compare(&mut self, rows: Vec<Summary>) -> Comparison {
+    fn compare(&mut self, rows: impl IntoIterator<Item = Summary>) -> Comparison {
         let mut polls = vec![];
         let mut proposed = vec![];
         let mut decisions = BTreeMap::new();
@@ -86,11 +89,15 @@ impl Shadow {
     pub(crate) fn run(mut self) -> io::Result<()> {
         let location = location()?;
         let owner = home::authority(&location)?;
-        if owner.delivery().enabled() {
+        if !self.issue && owner.delivery().enabled() {
             return Err(io::Error::other("observation_only_required"));
         }
-        let report = self.compare(store::shadow(&location, &owner, wall()?)?);
+        let rows = store::shadow(&location, &owner, wall()?)?;
         let mut out = io::stdout().lock();
+        if self.issue {
+            return IssueReport::new(owner.mode(), rows)?.render(&mut out, self.json);
+        }
+        let report = self.compare(rows.into_iter().map(|r| r.summary));
         if self.json {
             serde_json::to_writer(&mut out, &report)?;
             writeln!(out)
@@ -113,5 +120,138 @@ impl Shadow {
             }
             Ok(())
         }
+    }
+}
+
+// Keep the scope fingerprint off the wire. Only new, tagged samples can
+// distinguish an agreement from an older decision that was never compared.
+#[derive(Serialize, Deserialize)]
+pub(super) struct IssueSample {
+    pub scope: String,
+    #[serde(flatten)]
+    pub stage: Stage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<IssueChange>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "stage", rename_all = "snake_case")]
+pub(super) enum Stage {
+    Poll,
+    Grant { generation: u64 },
+}
+
+#[derive(Default, Serialize)]
+struct Counts {
+    total: usize,
+    would_suppress: usize,
+    would_replace: usize,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum Action {
+    WouldSuppress,
+    WouldReplace { replacement_score: f64 },
+}
+
+#[derive(Serialize)]
+struct Difference {
+    wall: u64,
+    #[serde(flatten)]
+    stage: Stage,
+    score: f64,
+    support_count: usize,
+    #[serde(flatten)]
+    action: Action,
+}
+
+#[derive(Serialize)]
+struct IssueReport {
+    mode: &'static str,
+    polls: usize,
+    proposals: Counts,
+    grants: Counts,
+    disagreements: Vec<Difference>,
+}
+
+impl IssueReport {
+    fn new(mode: &'static str, rows: Vec<store::Recorded<Summary>>) -> store::Result<Self> {
+        let mut report = Self {
+            mode,
+            polls: 0,
+            proposals: Counts::default(),
+            grants: Counts::default(),
+            disagreements: vec![],
+        };
+        for row in rows {
+            let Some(sample) = row.issue else { continue };
+            let counts = match sample.stage {
+                Stage::Poll => {
+                    report.polls += 1;
+                    if row.summary.decision != Decision::Proposed {
+                        continue;
+                    }
+                    &mut report.proposals
+                }
+                Stage::Grant { .. } => &mut report.grants,
+            };
+            counts.total += 1;
+            let Some(change) = sample.change else {
+                continue;
+            };
+            let action = match change.replacement_score {
+                Some(replacement_score) => {
+                    counts.would_replace += 1;
+                    Action::WouldReplace { replacement_score }
+                }
+                None => {
+                    counts.would_suppress += 1;
+                    Action::WouldSuppress
+                }
+            };
+            report.disagreements.push(Difference {
+                wall: row.summary.clock.wall,
+                stage: sample.stage,
+                score: row.summary.proposed_score.ok_or(store::INVALID)?,
+                support_count: change.support_count,
+                action,
+            });
+        }
+        Ok(report)
+    }
+
+    fn render(&self, out: &mut impl Write, json: bool) -> io::Result<()> {
+        if json {
+            serde_json::to_writer(&mut *out, self)?;
+            return writeln!(out);
+        }
+        writeln!(out, "issue shadow mode={} polls={}", self.mode, self.polls)?;
+        for (label, counts) in [("proposals", &self.proposals), ("grants", &self.grants)] {
+            writeln!(
+                out,
+                "{label}={} would_suppress={} would_replace={}",
+                counts.total, counts.would_suppress, counts.would_replace
+            )?;
+        }
+        for d in &self.disagreements {
+            write!(
+                out,
+                "wall={} score={:.6} support_count={} ",
+                d.wall, d.score, d.support_count
+            )?;
+            match d.stage {
+                Stage::Poll => write!(out, "stage=poll ")?,
+                Stage::Grant { generation } => write!(out, "stage=grant generation={generation} ")?,
+            }
+            match d.action {
+                Action::WouldSuppress => writeln!(out, "would_suppress")?,
+                Action::WouldReplace { replacement_score } => writeln!(
+                    out,
+                    "would_replace replacement_score={replacement_score:.6}"
+                )?,
+            }
+        }
+        Ok(())
     }
 }

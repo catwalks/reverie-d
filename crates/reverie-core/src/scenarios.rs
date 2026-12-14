@@ -7,7 +7,7 @@ use crate::model::{DAY, Model};
 use crate::simulation::Opportunity;
 
 pub type Id = &'static str;
-pub const SCENARIOS: [&str; 8] = [
+pub const SCENARIOS: [&str; 9] = [
     "silence",
     "resume",
     "echo",
@@ -16,6 +16,7 @@ pub const SCENARIOS: [&str; 8] = [
     "feedback",
     "lexicon",
     "policy",
+    "sources",
 ];
 pub const BACKUP: Id = "loops/backup";
 pub const RESUME: Id = "jobs/resume";
@@ -140,6 +141,7 @@ pub fn fixtures(name: &str) -> Result<Vec<Case>, String> {
         }
         "resume" => resume(),
         "echo" => vec![echo()],
+        "sources" => sources(),
         "competition" => {
             let mut c = Case::new("ordered", &["familiar", "fresh"]);
             c.initial = vec![("familiar", 0.90, 0.75), ("fresh", 0.80, 0.0)];
@@ -242,6 +244,35 @@ fn echo() -> Case {
     c.expect(5, &[BACKUP, RESUME]);
     c.label(5, BACKUP, &[BACKUP, RESUME]);
     c
+}
+
+// Paired labels stay the same when the feed is disabled. At the gate boundary
+// all routes to the initial article already carry one occurrence handle.
+fn sources() -> Vec<Case> {
+    let mut control = Case::new("notes", &[BACKUP, RESUME]);
+    let mut linked = Case::new("syndication", &[BACKUP, RESUME]);
+    let mut alone = Case::new("unaccompanied", &[RESUME]);
+    for c in [&mut control, &mut linked] {
+        c.edges.push(Edit::Relate(BACKUP, RESUME));
+        c.observe(0, vec![memory(BACKUP, "question", 0.65)]);
+        for t in [1, 60] {
+            c.label(t, BACKUP, &[BACKUP, RESUME]);
+        }
+    }
+    for c in [&mut linked, &mut alone] {
+        c.observe(1, vec![external(RESUME, "original", 0.65)]);
+        c.observe(2, vec![external(RESUME, "original", 0.65)]); // re-poll
+        c.observe(3, vec![external(RESUME, "original", 0.65)]); // mirror
+        c.observe(4, vec![replay(RESUME, "original")]); // derived note
+        c.observe(60, vec![external(RESUME, "follow-up", 0.65)]);
+    }
+    for t in [1, 2, 3, 4, 60] {
+        control.at(t);
+    }
+    for t in [1, 60] {
+        linked.expect(t, &[BACKUP, RESUME]);
+    }
+    vec![control, linked, alone]
 }
 
 fn feedback() -> Case {

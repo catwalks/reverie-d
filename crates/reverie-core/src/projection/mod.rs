@@ -6,6 +6,7 @@ mod card;
 pub mod history;
 mod markdown;
 mod matching;
+pub mod sources;
 
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -403,6 +404,9 @@ impl Lexicon {
             .candidates
             .iter()
             .find(|c| c.reason == Reason::Winner)?;
+        if cycle.evidence.iter().any(|t| t.channel != Channel::Memory) {
+            return None;
+        }
         let mut cards = vec![];
         for id in &winner.cards {
             let card = self.cards.get(id)?;

@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — supervised local integration through M5.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. Other channels and service installation remain planned.
+**Status — local integration through M6a.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. Network acquisition, physical metrics and service installation remain planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -106,7 +106,8 @@ The adapter assigns origin, trust, signal cap and optional positive noise varian
    - When idle, the daemon may revisit these traces to propose an association. Replays preserve the original evidence and its age.
 
 5. **External Ambient Deltas (`external`) — Owner Opt-In**
-   - Built-in lightweight pollers (e.g., RSS/Atom) plus cross-platform `exec` source plugins (stateless script emitting minimal JSONL to `stdout`, receiving `REVERIE_SINCE` env hint, bounded by hard timeout & `max_items_per_poll`).
+   - [M6a](SOURCES.md) reads bounded, named local snapshots in observation-only homes. It matches plain titles and never follows article links.
+   - Planned extensions include built-in lightweight pollers (e.g., RSS/Atom) plus cross-platform `exec` source plugins (stateless script emitting minimal JSONL to `stdout`, receiving `REVERIE_SINCE` env hint, bounded by hard timeout & `max_items_per_poll`).
    - Store the mapping from opaque handle to locator in a private cache with an owner-defined TTL. Cache bounded excerpts only with separate consent. Expired handles return an explicit unavailable result.
 
 ### 1.4 Data handling
@@ -339,6 +340,7 @@ Available offline
 
 Available with [local delivery](DELIVERY.md#controls)
 
+- [`reverie shadow --issue`](RECURRENCE.md#issue-shadow) reports when issue-level deduplication would have changed a proposal or spark grant.
 - `reverie fake` exercises offer discovery, claims, renewal and completion in fake mode.
 - `reverie pause [SECONDS]` and `reverie resume` control new sparks.
 - `reverie status --json` also reports the current lease, budget, gate state and pending export work.
@@ -386,7 +388,7 @@ Build the simulator as an I/O-free Rust core plus a thin CLI. Add platform and s
 - **Storage** — `rusqlite` with `bundled`. Test creating an FTS5 table on each target.
 - **Serialization & Config**: `serde`, `serde_json`, `toml`, lightweight YAML frontmatter parser
 - **Cross-Platform OS Layer**: `sysinfo`, `interprocess`, `fs4`, `directories`
-- **External feeds** — `reqwest` with Rustls, plus `feed-rs`. Pin compatible versions and verify feature names when introducing dependencies.
+- **External feeds** — M6a uses `roxmltree` and `jiff` on local snapshots. A network adapter could use `reqwest` with Rustls, plus `feed-rs`. Pin compatible versions and verify feature names when introducing dependencies.
 - **Reproducibility** — Version the generator and stable ordering rules. Test seeded traces on each target. Keep live grant IDs separate from simulation randomness.
 - **Dynamics** — Implement the two reference models and shared decision logic first.
 
@@ -441,3 +443,4 @@ $REVERIE_HOME/
 3. **[Observation over time](OBSERVATION.md) — implemented.** Preserve origin, source age and revocation through replay and restarts.
 4. **[Local delivery](DELIVERY.md) — implemented with fake writers.** Exercise the [claim and recovery tests](#delivery) before connecting a real identity.
 5. **[Supervised integration](HARNESS.md) — implemented for Codex CLI.** Verify packaging, real resource use and native process supervision on each target. Evaluate additional models only against measured baselines.
+6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently. Direct physical metrics and mixed-channel evaluation remain planned.

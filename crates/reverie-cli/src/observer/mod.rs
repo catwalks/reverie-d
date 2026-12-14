@@ -153,15 +153,23 @@ fn show(out: &mut impl Write, c: &Cycle) -> io::Result<()> {
         a.pruned,
         a.suppressed
     )?;
+    if let Some(f) = &a.external {
+        writeln!(
+            out,
+            "external items={} admitted={} replayed={} duplicates={} stale={} withheld={} memory_echoes={}",
+            f.items, f.admitted, f.replayed, f.duplicates, f.stale, f.withheld, f.memory_echoes
+        )?;
+    }
     if s.clock.grace_until > s.clock.at {
         writeln!(out, "grace_remaining={}s", s.clock.grace_until - s.clock.at)?;
     }
     for e in &c.evidence {
         writeln!(
             out,
-            "{}  {}  memory@{}  age={}s signal={:.3} selected={}",
+            "{}  {}  {}@{}  age={}s signal={:.3} selected={}",
             e.origin.as_str(),
             e.card,
+            preview::label(e.channel),
             e.at,
             s.clock.at - e.at,
             e.signal,

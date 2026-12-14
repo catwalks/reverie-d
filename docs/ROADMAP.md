@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M5 are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and investigate the recurrence questions below.
+**M1 through M6a are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -15,7 +15,9 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M3 · Implemented** | [Observation-only `reverie daemon` and `reverie status`](OBSERVATION.md) | Bounded history, elapsed-time decay and replay survive restarts. No agent is launched. |
 | **M4 · Implemented** | [Local claims, leases, delivery and feedback with fake writers](DELIVERY.md) | Races, crashes and late replies preserve a single writer, one budget debit per grant and one update per accepted outcome. |
 | **M5 · Implemented** | [Interactive wrapper, supervised Codex CLI and shadow report](HARNESS.md) | A cooperating interactive session and a background consumer can share one identity safely on one machine. |
-| **M6 · Planned** | Optional external and physical channels | Source authority, evidence lineage and emergency eligibility hold under mixed input. Measure each channel’s contribution independently. |
+| **M6a · Implemented** | [External observation](SOURCES.md) | Bounded local RSS and Atom snapshots preserve publication time, channel and origin through replay. Delivery remains disabled. |
+| **M6b · Planned** | Optional physical measurements | Validate a direct metric and separate emergency permission, freshness, duration, budget and debounce. |
+| **M6c · Planned** | Mixed-channel evaluation | Compare each channel independently and together against the same memory-only baseline. |
 | **M7 · Open** | Calibration on representative, consented activity | Compare useful wakes, misses, dismissals, human interruptions and cost against the memory-only baseline. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
@@ -48,17 +50,21 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 `reverie shadow` compares retained observation-only polls with supplied routine timestamps. Tests use synthetic times. A representative comparison remains open. Keep scheduled duties independent of discretionary sparks.
 
-**M6 — Add sources independently.** Test a bounded external feed and a direct physical metric separately before combining them. Reading a feed grants no automatic permission to wake from external input alone. Text matching a sensor card cannot authorize an emergency. Compare against the same memory-only scenarios with each channel disabled.
+**M6a — Observe external sources.** [Source policy and examples](SOURCES.md) cover approved local feed files. [Process tests](../crates/reverie-cli/tests/sources.rs) exercise ingestion, replay, echo suppression, policy changes and schema migration. `sim --scenario sources` compares notes, linked articles and articles alone. The eight-scenario reference report remained byte-identical on Linux x86-64 with Rust 1.100.1, both models, seed 42 and default horizons. Feed acquisition over the network remains open.
+
+**M6b and M6c — Add physical measurements and evaluate the combination.** Test a direct physical metric independently before combining channels. Reading a feed grants no permission to wake from external input alone. Text matching a sensor card cannot authorize an emergency. Compare against the same memory-only scenarios with each channel disabled.
 
 **M7 — Measure usefulness.** Start with private, consented observation-only traces and review a sample of suppressed opportunities as well as delivered sparks. Keep labels independent of the gate. Compare against decay with the same owner limits and exposure time. Track notifications separately from private reflection. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
 
-## Open investigation · Recurrence and replay
+## Completed investigation · Recurrence and replay
 
-- [ ] Determine when bounded memory can mistake old evidence for a new occurrence. The M4 Antigravity trial raised two questions. Use synthetic fixtures, temporary homes and the unchanged decay baseline.
+- [x] Investigate the two questions from the M4 Antigravity trial using synthetic fixtures, temporary homes and the unchanged decay baseline. The [report and reproduction steps](RECURRENCE.md) cover 23 timelines with three subscriber policies. The [tests](../crates/reverie-cli/src/observer/delivery/tests/recurrence.rs) verify the actual grants and receipts.
 
-| Question | Cases to compare |
+- [x] Add [`reverie shadow --issue`](RECURRENCE.md#issue-shadow) to compare the same decisions without changing eligibility. It records proposed polls and granted sparks separately. All 69 synthetic reports stayed identical.
+
+| Question | Finding |
 | --- | --- |
-| Can a forgotten origin cause a duplicate wake? | The [history tests](../crates/reverie-core/src/projection/tests.rs) show that a continuously present fragment stays expired. Once it disappears after expiry, an identical return can get a new timestamp. Compare deletion and return before and after expiry, forced eviction, restart and a genuinely new occurrence. Trace each case through to the grant decision. |
-| Can replay alone cause a repeat wake? | Compare an eligible memory pair first seen during startup grace with the same pair after a completed grant and cooldown. Repeat across restart and a changed card pairing. Use a new independent origin and an expired deferral as positive controls. A first grant after grace can be valid even when both references are old. |
+| Can a forgotten origin cause a duplicate wake? | Yes. An absent scan at expiry or exhaustion of the identity cache can lead to new IDs and a new grant for old text. Trace pruning retained the original IDs. Missing history also obscures genuine recurrences. |
+| Can replay alone cause a repeat wake? | The same handled pair stayed blocked. A second card pairing for the same question won on exactly the same origins after cooldown, including across restart. Independent support and expired deferrals also produced legitimate grants. |
 
-**Completion criteria.** Record origin, first-seen time, selected support, score, gate reason and actual grants for each case. Separate repeated proposals from duplicate grants. Report false wakes and missed legitimate recurrences. Document what can be inferred after [retained history](OBSERVATION.md) is gone. If a failure is reproduced, compare a bounded mitigation against the baseline, including storage and privacy costs. Preserve legitimate memory-only wakes and consent withdrawal. Record a recommendation before changing the gate.
+**Follow-up.** Review a consented sample of flagged and unflagged grants with independent usefulness labels before changing eligibility. Keep first grants after grace and explicit deferrals possible. Preserve owner retention limits. [Source identifiers](SOURCES.md#evidence-lineage) help with feed replay. A returning unmarked note can still be ambiguous.
