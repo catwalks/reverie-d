@@ -1,0 +1,21 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    uses: ./.github/workflows/build.yml
+  gate:
+    name: Required CI
+    needs: platforms
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.platforms.result }}" = success
