@@ -4,7 +4,7 @@
 
 **Reverie-d** is a proposed lightweight daemon that revisits an agent’s memories and open questions, optionally connects them with outside changes, and asks an idle agent to wake when a connection warrants attention.
 
-**First milestone** — [`reverie sim`](SIMULATION.md) will test that judgment on reproducible scenarios before a daemon can wake a real agent. The [architecture](ARCHITECTURE.md) describes the intended runtime.
+**First milestone** — [`reverie sim`](SIMULATION.md) tests that judgment on reproducible offline scenarios. The [architecture](ARCHITECTURE.md) describes the intended runtime.
 
 ---
 

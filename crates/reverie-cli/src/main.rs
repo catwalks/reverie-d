@@ -1,0 +1,288 @@
+//! CLI adapter for the virtual-clock simulator.
+#![forbid(unsafe_code)]
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use reverie_core::{Model, Run, SCENARIOS, run};
+
+#[derive(Parser)]
+#[command(
+    name = "reverie",
+    version,
+    about = "Reproducible offline experiments with agent wake decisions"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the synthetic acceptance scenarios without waking a live agent.
+    Sim(Options),
+}
+
+#[derive(Args)]
+struct Options {
+    /// Select one scenario, including its controls. Defaults to the full suite.
+    #[arg(long, value_parser=SCENARIOS)]
+    scenario: Option<String>,
+    /// Override each scenario's horizon in virtual days.
+    #[arg(long,value_parser=clap::value_parser!(u64).range(1..=u64::MAX/reverie_core::DAY))]
+    days: Option<u64>,
+    /// Record the seed. Version 1 uses fixed fixtures with no random draws.
+    #[arg(long, default_value_t = 0)]
+    seed: u64,
+    /// Select the estimator or compare both on identical inputs.
+    #[arg(long, value_enum, default_value = "decay")]
+    model: Choice,
+    /// Show each candidate, its score, the gate decision and scripted feedback.
+    #[arg(long, conflicts_with = "json")]
+    trace: bool,
+    /// Write the complete deterministic report and traces as JSON on stdout.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Choice {
+    Decay,
+    Kalman,
+    Both,
+}
+
+impl Choice {
+    fn models(self) -> &'static [Model] {
+        match self {
+            Self::Decay => &[Model::Decay],
+            Self::Kalman => &[Model::Kalman],
+            Self::Both => &[Model::Decay, Model::Kalman],
+        }
+    }
+}
+
+fn ratio(n: Option<f64>) -> String {
+    n.map_or_else(|| "n/a".into(), |v| format!("{v:.2}"))
+}
+
+fn text(
+    out: &mut impl Write,
+    reports: &[Run],
+    options: &Options,
+    coverage: &str,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "reverie sim   |   seed {}   |   {coverage}",
+        options.seed
+    )?;
+    writeln!(
+        out,
+        "{:<24} {:<7} {:>5} {:>6} {:>5} {:>7} {:>8} {:>8} {:>6}",
+        "Scenario / control",
+        "Model",
+        "Wakes",
+        "Useful",
+        "Miss",
+        "Unmatch",
+        "Use/day",
+        "Dismiss",
+        "Notify"
+    )?;
+    for r in reports {
+        let m = &r.metrics;
+        writeln!(
+            out,
+            "{:<24} {:<7} {:>5} {:>6} {:>5} {:>7} {:>8} {:>8} {:>6}",
+            format!("{}/{}", r.scenario, r.variant),
+            format!("{:?}", r.model),
+            m.deliveries,
+            m.useful,
+            m.missed,
+            m.unmatched,
+            ratio(m.useful_per_idle_day),
+            ratio(m.dismissals_per_delivery),
+            m.notifications
+        )?;
+    }
+    writeln!(
+        out,
+        "\nUse/day = labeled matches per idle day. Dismiss = dismissals per wake."
+    )?;
+    for r in reports {
+        if options.days.is_some() || !r.complete {
+            writeln!(
+                out,
+                "  {}/{} {:?}: {} s simulated, {} s scheduled{}",
+                r.scenario,
+                r.variant,
+                r.model,
+                r.horizon_s,
+                r.duration_s,
+                if r.complete { "" } else { " (partial)" }
+            )?;
+        }
+        for miss in &r.missed {
+            let candidate = r
+                .trace
+                .iter()
+                .filter(|d| (miss.start..=miss.end).contains(&d.at))
+                .find_map(|d| {
+                    d.candidates
+                        .iter()
+                        .find(|c| c.cards == miss.cards)
+                        .map(|c| (d, c))
+                });
+            let why = candidate.map_or_else(
+                || "no matching candidate".into(),
+                |(d, c)| {
+                    format!(
+                        "{:?} (score {:.3}, gate {:.3})",
+                        c.reason, c.score, d.threshold
+                    )
+                },
+            );
+            writeln!(
+                out,
+                "  Miss {}/{} {:?} @{}s: {} — {why}",
+                r.scenario, r.variant, r.model, miss.start, miss.issue
+            )?;
+        }
+        for t in &r.unmatched_delivery_times {
+            let wake = r
+                .trace
+                .iter()
+                .filter_map(|d| d.winner.as_ref())
+                .find(|w| w.at == *t)
+                .unwrap();
+            writeln!(
+                out,
+                "  Unmatched {}/{} {:?} @{t}s: {} (score {:.3})",
+                r.scenario,
+                r.variant,
+                r.model,
+                wake.cards.join(" + "),
+                wake.score
+            )?;
+        }
+    }
+    if options.trace {
+        for r in reports {
+            writeln!(out, "\n{}/{}  {:?}", r.scenario, r.variant, r.model)?;
+            for d in &r.trace {
+                let selected = d
+                    .winner
+                    .as_ref()
+                    .map_or_else(|| "quiet".into(), |w| w.cards.join(" + "));
+                writeln!(
+                    out,
+                    "  t={:>7}s   threshold {:.3}   {selected}",
+                    d.at, d.threshold
+                )?;
+                for i in &d.inputs {
+                    writeln!(
+                        out,
+                        "    {:?} {} -> {}  {:?}",
+                        i.observation.channel,
+                        i.observation.origin,
+                        i.observation.card,
+                        i.admission
+                    )?;
+                }
+                for f in &d.feedback {
+                    writeln!(
+                        out,
+                        "    feedback for {}s: {:?} {:?}",
+                        f.delivery_at, f.outcome, f.status
+                    )?;
+                }
+                for c in &d.candidates {
+                    writeln!(
+                        out,
+                        "    {:.3}  {}{}  {:?}  [{}]",
+                        c.score,
+                        if c.emergency { "emergency " } else { "" },
+                        c.cards.join(" + "),
+                        c.reason,
+                        c.origins.join(", ")
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct Report<'a> {
+    coverage: &'a str,
+    runs: &'a [Run],
+}
+
+fn simulate(options: Options) -> Result<(), io::Error> {
+    let mut reports = Vec::new();
+    for name in SCENARIOS {
+        if options.scenario.as_deref().is_some_and(|s| s != name) {
+            continue;
+        }
+        let mut controls = Vec::new();
+        for &model in options.model.models() {
+            // Wall time and peak heap belong to the adapter, outside the replay.
+            let mut result = None;
+            let start = Instant::now();
+            let memory = allocation_counter::measure(|| {
+                result = Some(run(name, model, options.seed, options.days));
+            });
+            let elapsed = start.elapsed();
+            let runs = result.unwrap().map_err(io::Error::other)?;
+            eprintln!(
+                "cost {name} {model:?}: {} us, {} B peak heap",
+                elapsed.as_micros(),
+                memory.bytes_max
+            );
+            for (index, r) in runs.into_iter().enumerate() {
+                controls.push((index, r));
+            }
+        }
+        controls.sort_by_key(|(index, _)| *index);
+        reports.extend(controls.into_iter().map(|(_, r)| r));
+    }
+    let coverage = if reports.iter().any(|r| !r.complete) {
+        "partial horizon"
+    } else if options.scenario.is_some() {
+        "selected scenario passed"
+    } else if matches!(options.model, Choice::Both) {
+        "full comparison passed"
+    } else {
+        "single-model suite passed"
+    };
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    if options.json {
+        serde_json::to_writer(
+            &mut out,
+            &Report {
+                coverage,
+                runs: &reports,
+            },
+        )?;
+        writeln!(out)?;
+    } else {
+        text(&mut out, &reports, &options, coverage)?;
+    }
+    out.flush()
+}
+
+fn main() -> ExitCode {
+    let Command::Sim(options) = Cli::parse().command;
+    match simulate(options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("reverie sim: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

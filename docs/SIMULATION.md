@@ -2,20 +2,44 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [简体中文](zh/SIMULATION.zh-CN.md)
 
-**Status — proposed acceptance contract.** The first deliverable is a deterministic, offline experiment. Can the gate surface a useful connection, explain its choice, and stay quiet when the apparent connection is only an echo? Can a scalar Kalman estimator improve on simple decay enough to justify its cost?
+**Status — implemented, scenario and model version 1.** This deterministic offline experiment tests whether the gate can surface a useful connection, explain its choice, and stay quiet when the apparent connection is only an echo. It compares a scalar Kalman estimator with simple decay.
 
 ## Run one experiment
 
-These are planned commands. No binary exists yet.
+From the workspace root, build with stable Rust and Cargo. The first build may fetch dependencies.
 
 ```sh
-reverie sim --scenario resume --seed 42 --model both
-reverie sim --scenario silence --days 30 --seed 42
+cargo build --release --locked
+./target/release/reverie sim --scenario resume --seed 42 --model both --trace
+./target/release/reverie sim --scenario silence --days 30 --seed 42
+./target/release/reverie sim --model both --seed 42 --json > comparison.json
 ```
+
+Use `--trace` for readable decisions or `--json` for the complete report on stdout. Runtime and peak heap bytes go to stderr per scenario and model, including controls and checks. The fixed v1 fixtures record the seed (default 0) and use no random draws. Use `cargo test --locked --workspace` to run the unit and CLI tests.
 
 Use built-in, versioned scenarios. Default to the full suite, the scenario’s own duration and the `decay` model. `--days` sets a horizon of N × 86,400 seconds from the start. A partial run reports its coverage and cannot certify the suite. `--model both` runs `decay` and `kalman` from separate initial states with identical inputs and the same feedback script.
 
 The CLI supplies a virtual clock, seed, initial cards, owner policy and timestamped events to an I/O-free core. Use synthetic projected observations. No real notes, sensors, network, LLMs, system clock, persistent home, IPC, hooks or notifications. A fake consumer records decisions and returns scripted feedback only for sparks it receives. Labels are available only to the evaluator.
+
+## Version 1 results
+
+Both estimators passed all eight scenario checks with seed 42. The controls bring the total to ten runs per model. The checks include expected misses. A match means the delivery met the fixture’s label, even if the scripted agent dismissed it.
+
+| Full suite, default durations | Decay | Kalman |
+| --- | ---: | ---: |
+| Matched opportunities out of 12 | 11 | 10 |
+| Missed opportunities | 1 | 2 |
+| Deliveries without a matching label | 4 | 4 |
+| Matched deliveries per idle day | 0.268 | 0.244 |
+| Dismissals / deliveries | 4 / 15 | 3 / 14 |
+| Simulated notifications | 1 | 1 |
+| Wakes in 30 days without evidence | 0 | 0 |
+
+The two models differed only on the linked backup question below. Neither could recover the connection with only basal cards. Both had four unmatched deliveries. One came from explicitly enabling external-only wakes in `echo`. The other three in `feedback` were the two dismissals and the first, premature offer of the deferred issue. The delayed offer matched its label.
+
+In 31 release runs on x86-64 Linux under WSL2, stdout was byte-identical. Median sums of the eight per-scenario times were 181 µs for decay and 169 µs for Kalman. The largest measured peak heap increase for any one scenario was 51,360 bytes for each. These measurements include fixture construction, traces and acceptance checks. They exclude process startup and report formatting. The models always ran in the same order, and the timings varied substantially.
+
+**Keep decay as the baseline.** Kalman missed one more labeled connection with the same number of unmatched deliveries. These small, constructed cases exercise correctness. Real-world calibration remains open.
 
 ## Worked scenario — `resume`
 

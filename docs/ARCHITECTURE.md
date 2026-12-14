@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — design under test.** Start with [`reverie sim`](SIMULATION.md). It exercises the pure decision logic with synthetic inputs and a fake consumer. The live daemon, commands, transports and deployment examples below are planned work.
+**Status — offline simulator implemented.** [`reverie sim`](SIMULATION.md) exercises the pure decision logic with synthetic inputs and a fake consumer. The live daemon, other commands, transports and deployment examples below are planned work.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -325,7 +325,7 @@ An adapter for a persistent identity would own credentials, maintain a separate 
 - `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
 - `reverie status [--hebbian]`: Displays endocrine state, active leases, daily budget, adaptive threshold, top active/habituated Lexicon entries, and optional implicit Hebbian edges.
 - `reverie dry-run` would evaluate one cycle without persistent changes or delivery.
-- [`reverie sim`](SIMULATION.md) is the first implementation target.
+- [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
 - `reverie ref show <ref_id>` would resolve a permitted, unexpired reference during sandboxed exploration.
 - `reverie pause [duration]` and `reverie resume` control new wakes.
 - `reverie wrap -- <cmd>` coordinates interactive presence.
@@ -411,7 +411,7 @@ $REVERIE_HOME/
 
 ## Implementation order
 
-1. **[Offline simulation](SIMULATION.md).** Demonstrate the worked example, pass the acceptance suite and compare the two estimators.
+1. **[Offline simulation](SIMULATION.md) — implemented.** Both estimators pass the synthetic suite. Simple decay remains the baseline.
 2. **Projection and policy.** Verify consent revocation, replay lineage and card approval. Test that markers in source text, URLs, filenames and hints cannot appear in an envelope or audit export.
 3. **Local delivery.** Pass the [claim and recovery tests](#delivery) with fake writers before connecting a real identity.
 4. **Runtime integration.** Verify packaging, real resource use, cooperating clients and opt-in adapters on each target. Evaluate additional models only against measured baselines.

@@ -4,7 +4,7 @@
 
 **Reverie-d** 是一个面向 AI Agent 的轻量后台守护进程设计。它重访记忆和未竟之事，也可以结合外界的变化。当一条关联值得关注时，它才请求唤醒空闲的 Agent。
 
-**首个里程碑**是 [`reverie sim`](SIMULATION.zh-CN.md)。我们会先用可复现的场景检验唤醒判断，再接入真实 Agent。[架构设计](ARCHITECTURE.zh-CN.md) 描述后续运行时。
+**首个里程碑**是 [`reverie sim`](SIMULATION.zh-CN.md)。现已可以用可复现的离线场景检验唤醒判断。[架构设计](ARCHITECTURE.zh-CN.md) 描述后续运行时。
 
 ---
 

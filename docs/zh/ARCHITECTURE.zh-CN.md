@@ -2,7 +2,7 @@
 
 [项目定位](POSITIONING.zh-CN.md) · [首个里程碑](SIMULATION.zh-CN.md) · [English](../ARCHITECTURE.md)
 
-**状态 — 设计待验证。** 首先实现 [`reverie sim`](SIMULATION.zh-CN.md)，以合成输入和模拟接收方检验纯决策逻辑。下文的守护进程、其他命令、传输和部署示例均属后续计划。
+**状态 — 离线仿真器已实现。** [`reverie sim`](SIMULATION.zh-CN.md) 以合成输入和模拟接收方检验纯决策逻辑。下文的守护进程、其他命令、传输和部署示例均属后续计划。
 
 **范围。** 每个身份在一台机器上由一个守护进程协调，写入方须参与协作。整月安静是合理结果。仅凭记忆也可以唤醒。观察外部源、纯外部唤醒、紧急例外和主动通知分别需要宿主授权。投递结果不明时，宁可错过一颗火花，也要避免重复执行。
 
@@ -325,7 +325,7 @@ reverie feedback spk_01J9A --outcome dismiss
 - `reverie temperament reseed --seed <new_seed>`：按新种子确定性重滚内分泌倾向参数，不触碰 `lexicon/` 与 `state.db`。
 - `reverie status [--hebbian]`：查看五维内分泌、活跃租约、今日配额、自适应阈值、最活跃/习惯化词条与隐式赫布边。
 - `reverie dry-run` 评估一个周期，不改变持久状态，也不投递。
-- [`reverie sim`](SIMULATION.zh-CN.md) 是首个实现目标。
+- [`reverie sim`](SIMULATION.zh-CN.md) 运行离线验收场景。
 - `reverie ref show <ref_id>` 在沙盒探索时解析经授权、未过期的引用。
 - `reverie pause [duration]` 和 `reverie resume` 控制新唤醒。
 - `reverie wrap -- <cmd>` 协调交互会话的存在状态。
@@ -411,7 +411,7 @@ $REVERIE_HOME/
 
 ## 实现顺序
 
-1. **[离线仿真](SIMULATION.zh-CN.md)。** 复现示例，通过验收场景并比较两种估计器。
+1. **[离线仿真](SIMULATION.zh-CN.md)已实现。** 两种估计器都通过了合成场景验收，简单衰减仍为基线。
 2. **投影与策略。** 验证授权撤销、回放来源和卡片批准。确认来源原文、网址、文件名与提示中的测试标记不会进入信封或审计导出。
 3. **本地投递。** 先用模拟写入方通过[认领与恢复测试](#delivery)，再接入真实身份。
 4. **运行时集成。** 在各目标平台验证打包、实际资源开销、协作客户端和可选适配器。以实测基线为依据评估其他模型。
