@@ -9,6 +9,7 @@ mod markdown;
 mod matching;
 pub mod somatic;
 pub mod sources;
+pub mod trial;
 
 use serde::{Deserialize, Serialize, Serializer};
 

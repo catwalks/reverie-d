@@ -53,6 +53,8 @@ cargo test --locked -p reverie-cli --bin reverie observer::delivery
 
 ## Try a supervised identity
 
+The [M7c trial guide](docs/TRIAL.md) includes a disposable offline comparison. Use `reverie trial` to record routine wakes, review confirmed sparks and sampled opportunities, and compare usefulness, misses, dismissals and human interruptions. This requires a separate opt-in from the observation study.
+
 The [M5 guide](docs/HARNESS.md) starts with a disposable workspace. Use `reverie shadow` to compare observation-only proposals with routine wake times. For homes already using local delivery, [`reverie shadow --issue`](docs/RECURRENCE.md#issue-shadow) flags possible repeats without changing which sparks run. With owner approval, `reverie wrap -- codex` holds the interactive lease and `reverie codex` competes for that same slot to handle at most one spark. The daemon never starts a session automatically. Codex can use a model provider and incur charges.
 
 Run `cargo test --locked -p reverie-cli --test harness` to exercise the integration offline with a local stand-in.

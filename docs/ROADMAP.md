@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M7a are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
+**M1 through M7a and the M7c trial tools are implemented.** The M7b observation pilot and a separately authorized supervised trial provide the field evidence. The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -19,8 +19,9 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M6b · Implemented** | [Direct RAM measurements](SOMATIC.md) | Separate emergency permission, freshness and duration are checked in observation. The simulator checks debits and debounce. |
 | **M6c · Implemented** | [Mixed-channel evaluation](MIXED.md) | Compare memory alone, memory with each optional channel and all three together under identical owner limits. |
 | **M7a · Implemented** | [Paired observation and private review](EXPERIMENT.md) | One scan evaluates the authorized configurations. Reviewers can label proposals and suppressed opportunities without training the gate. |
-| **M7b · Planned** | Consented observation pilot | Compare paired proposals, sampled judgments, repeat frequency, coverage and cost within each participating home. |
-| **M7c · Planned** | Supervised wake experiment | With separate permission, compare delivered usefulness, misses, dismissals and human interruptions with the existing routine. |
+| **M7b · Authorized** | Consented observation pilot | Compare paired proposals, sampled judgments, repeat frequency, coverage and cost within each participating home. Record gaps and missing reviews. |
+| **M7c · Tools implemented** | [Supervised wake experiment](TRIAL.md) | Offline tests cover grants, independent ratings and paired misses. A live comparison with the existing routine awaits M7b results and separate permission. |
+| **M8 · Planned** | [Recovery and unattended operation](#m8--recovery-and-unattended-operation) | Demonstrate safe recovery after host and daemon failures, durable stops, bounded retries and verifiable cleanup. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
 
@@ -58,9 +59,27 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M6c — Evaluate the combination.** [Four controls](MIXED.md) share one timeline and three labels in `sim --scenario mixed`. With both sources, decay spent the last routine slot on an unlabeled connection and missed a later memory pair. Kalman matched all three labels. The daemon accepts both sources together for observation only. External-only proposals stay blocked and only direct readings count toward emergency eligibility.
 
-**M7a — Prepare the field experiment.** [The comparison](EXPERIMENT.md) preserves origin and timing across configurations and applies the trace limit independently in each. `reverie shadow --channels` compares proposals. `reverie review` records judgments separately from delivery feedback. [Synthetic tests](../crates/reverie-cli/tests/experiment.rs) cover private review, concurrent answers and withdrawal. No participants have been enrolled through this work.
+**M7a — Prepare the field experiment.** [The comparison](EXPERIMENT.md) preserves origin and timing across configurations and applies the trace limit independently in each. `reverie shadow --channels` compares proposals. `reverie review` records judgments separately from delivery feedback. [Synthetic tests](../crates/reverie-cli/tests/experiment.rs) cover private review, concurrent answers and withdrawal.
 
-**M7b and M7c — Measure usefulness.** Start with consenting agents on their existing routines. Review sampled proposals and suppressed opportunities before considering supervised deliveries. Keep labels independent of the gate. Compare against decay with the same owner limits and exposure time. Track notifications separately from private reflection. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
+**M7b — Observe existing routines.** Review sampled proposals and suppressed opportunities with consenting participants. Keep the observation-only pilot independent of development builds. Use observed coverage, missed reviews and repeated proposals to choose the supervised comparison window and sample frequency.
+
+**M7c — Measure delivered usefulness.** The [trial tools](TRIAL.md) join committed grants to terminal receipts and compare them with logged routine wakes. Reviewers independently judge useful opportunities, actual wakes and human interruptions. Keep private ratings separate from delivery feedback. Test against the simple decay baseline under the same owner limits and exposure time. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
+
+## M8 · Recovery and unattended operation
+
+The [observer](OBSERVATION.md) already preserves committed state across manual restarts. M8 adds lifecycle management. The current M7b agreement permits one launch per home within a fixed window. A missed start or interrupted run stays stopped. Future recovery options require explicit authorization and cannot alter an active trial.
+
+| Failure or transition | Acceptance test |
+| --- | --- |
+| Reboot, logout, service crash or WSL termination | Provide opt-in user service installation, status, disable and removal. Test a cold boot, an absent login session and loss of the WSL instance. Identify which host process keeps the runtime available. Where restart is allowed, reacquire the home lock and resume once from the last committed poll. Bound retries and expose a persistent failure. |
+| Stop, withdrawal or changed permissions while offline | Persist stop requests independently of the worker. Recheck the home, consent, card revisions, inputs, launch window, remaining budget and poll limit before reading any source. Race startup against revocation and a second supervisor. Only one authorized observer can proceed. |
+| Sleep, hibernation or a clock correction | Report the gap and the last successful commit. Preserve evidence ages and absolute deadlines across boots. Reapply resume grace and break continuous sensor evidence. Never invent polls, deliver a catch-up burst or extend a study to replace lost time. |
+| Process death during a commit or grant | Inject failures before and after commit. Preserve origin identity, judgments, debits and idempotency. Reconcile uncertain grants and surviving children under the [delivery rules](DELIVERY.md) before another writer can start. |
+| Full disk, corrupt state, unavailable mount or invalid source | Preserve the last valid snapshot, distinguish missing inputs from genuine silence and expose an actionable local error. Test bounded storage, atomic replacement, repair and recovery without silently initializing a new home. |
+| Upgrade, rollback or incompatible schema | Rehearse migrations and interrupted updates in disposable homes. Refuse unsafe downgrades. Preserve pinned policy and honor deletion deadlines for recovery copies. |
+| Host unavailable at a deadline | Stop independently of review and export. On return, enforce overdue withdrawal, retention and cleanup before any restart. Verify that only disposable study state is removed and that protected source files survive. |
+
+Exercise these cases with synthetic homes, controlled clocks and real process interruption. Verify the service lifecycle on each supported platform before claiming unattended support there. Local health checks should distinguish running, stale, stopped and blocked states without revealing note text or individual reviews. Measure idle CPU, memory, disk growth and recovery time. Keep alerts separately authorized.
 
 ## Completed investigation · Recurrence and replay
 

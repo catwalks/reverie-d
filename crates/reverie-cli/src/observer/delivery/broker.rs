@@ -431,6 +431,9 @@ pub(super) fn transact(
             }),
             _ => None,
         };
+        if let (Some(policy), Some(stage)) = (owner.trial(), stage) {
+            super::super::trial::record(&tx, &owner, policy, stage, cycle)?;
+        }
         let sample = stage.map(|stage| IssueSample {
             scope: owner.scope.clone(),
             stage,

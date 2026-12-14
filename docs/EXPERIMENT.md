@@ -50,6 +50,8 @@ review_every = 60
 
 All three fields are required. The table is incompatible with fake writers and a supervised harness. It grants no access to notes, feeds or RAM. At a 60-second interval the example covers up to 14 days and samples roughly one poll an hour. The observer waits after each commit, so elapsed time varies.
 
+Plan a separate review window within the approved retention limits. At the exact age limit, the oldest polls disappear from review and reporting even if the daemon has stopped. Keep the approved cards and policy stable through export. Use a new agreement and a separate home for a [supervised wake trial](TRIAL.md).
+
 | Field | Meaning |
 | --- | --- |
 | `retention_s` | Experiment record lifetime in seconds, 1–2,678,400. Independent of the evidence lifetime. |

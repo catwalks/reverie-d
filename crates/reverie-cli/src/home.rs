@@ -105,6 +105,8 @@ struct Consent {
     somatic: Option<somatic::Policy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     experiment: Option<Experiment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trial: Option<reverie_core::projection::trial::Policy>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -249,6 +251,11 @@ fn policy(home: &Dir) -> io::Result<Consent> {
             || !(1..=31 * reverie_core::DAY).contains(&p.retention_s)
             || !(1..=50_000).contains(&p.max_polls)
             || !(1..=50_000).contains(&p.review_every))
+    {
+        return Err(io::Error::other("invalid_consent"));
+    }
+    if let Some(p) = consent.trial
+        && (!p.valid() || !(consent.delivery.fake_writers || consent.delivery.codex))
     {
         return Err(io::Error::other("invalid_consent"));
     }
@@ -464,6 +471,9 @@ impl Authority {
     }
     pub fn experiment(&self) -> Option<Experiment> {
         self.consent.experiment
+    }
+    pub fn trial(&self) -> Option<reverie_core::projection::trial::Policy> {
+        self.consent.trial
     }
     pub fn cap(&self) -> f64 {
         self.consent.memory.signal_cap

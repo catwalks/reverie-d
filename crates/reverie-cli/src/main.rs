@@ -31,6 +31,9 @@ enum Command {
     Shadow(observer::Shadow),
     /// List sampled private questions or label one without training the gate.
     Review(observer::Review),
+    /// Review an opt-in supervised trial without launching or training an agent.
+    #[command(subcommand)]
+    Trial(observer::trial::Trial),
     /// Run one approved interactive program under the identity lease.
     Wrap {
         #[arg(last=true, required=true, num_args=1.., value_name="COMMAND")]
@@ -38,7 +41,7 @@ enum Command {
     },
     /// Claim at most one offer and supervise a Codex CLI spark.
     Codex {
-        /// Require this exact offer ID instead of discovering the current offer.
+        /// Claim this exact offer ID. Required for supervised trials.
         #[arg(long)]
         offer: Option<u64>,
     },
@@ -361,6 +364,7 @@ fn main() -> ExitCode {
             Err(e) => ("wrap", Err(e)),
         },
         Command::Review(options) => ("review", options.run()),
+        Command::Trial(options) => ("trial", options.run()),
         Command::Shadow(options) => ("shadow", options.run()),
         Command::Codex { offer } => ("codex", observer::delivery::codex(offer)),
         Command::Fake(args) => ("fake", args.run()),

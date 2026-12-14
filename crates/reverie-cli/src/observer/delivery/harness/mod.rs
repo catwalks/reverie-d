@@ -271,6 +271,8 @@ pub(crate) fn codex(offer: Option<u64>) -> io::Result<()> {
     let mut command = executable(config.codex.as_deref(), &workspace)?;
     let offer_id = match offer {
         Some(id) => id,
+        // In a supervised trial the operator selects one specific offer.
+        None if owner.trial().is_some() => return Err(io::Error::other("trial_requires_offer")),
         None => match call(&location, &Request::Offer)? {
             Reply::Available { offer: Some(o) } => o.offer_id,
             quiet @ Reply::Available { offer: None } => return print(&quiet),

@@ -530,3 +530,28 @@ fn confirmed_exec_failure_closes_the_lease_without_learning() {
     assert_eq!(state["threshold"], 0.70);
     assert!(state["backoff_until"].as_u64().unwrap() > 0);
 }
+
+#[test]
+fn trial_requires_an_exact_offer_and_keeps_outreach_separate_from_interruption() {
+    let f = Fixture::new();
+    let (h, work) = f.home();
+    h.write(
+        POLICY,
+        &(h.read(POLICY)
+            + "\n[trial]\nretention_s=3600\nmax_events=64\nreview_every=1\nwindow_s=120\n"),
+    );
+    work.write("choice", r#"{"outcome":"reach_out","seconds":0}"#);
+    let _daemon = h.daemon();
+    let offer = h.delivery()["offer"]["offer_id"].to_string();
+    assert!(h.invoke(&["codex"], false).contains("trial_requires_offer"));
+    h.invoke(&["codex", "--offer", "999"], false);
+    assert_eq!(h.delivery()["spent"], 0);
+    h.ok(&["codex", "--offer", &offer]);
+    let r: Value = serde_json::from_str(&h.ok(&["trial", "report", "--json"])).unwrap();
+    assert_eq!(r["mode"], "harness");
+    assert_eq!(r["grants"], 1);
+    assert_eq!(r["spark"]["unrated"], 1);
+    assert_eq!(r["spark"]["interruption_known"], 0);
+    assert!(r["spark"]["interrupted_per_known"].is_null());
+    assert!(h.read("outbox/reach_out.jsonl").contains("reach_out"));
+}

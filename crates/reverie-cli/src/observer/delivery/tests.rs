@@ -336,3 +336,44 @@ fn local_date_cap_and_rollback_cannot_reopen_a_spent_day() {
     assert_eq!(f.step(f.offer())["status"], "granted");
     assert_eq!(f.state().model.spent, 1);
 }
+
+#[test]
+fn trial_grant_and_measurement_are_one_commit() {
+    let f = Fixture::new();
+    let path = f.dir.path().join("consent.toml");
+    let cfg = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        cfg + "\n[trial]\nretention_s=300\nmax_events=50\nreview_every=2\nwindow_s=10\n",
+    )
+    .unwrap();
+    let claim = f.offer();
+    let counts = || {
+        f.db()
+            .query_row(
+                "SELECT count(poll),count(generation),count(question) FROM trial_events",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, u64>(0)?,
+                        r.get::<_, u64>(1)?,
+                        r.get::<_, u64>(2)?,
+                    ))
+                },
+            )
+            .unwrap()
+    };
+    assert_eq!(counts(), (1, 0, 0));
+    f.run(&claim, "before");
+    assert_eq!(counts(), (1, 0, 0));
+    assert_eq!(f.state().model.spent, 0);
+    f.run(&claim, "after");
+    assert_eq!(counts(), (1, 1, 1));
+    assert_eq!(f.state().model.spent, 1);
+    f.step(json!("restart"));
+    assert_eq!(counts(), (2, 1, 2));
+    f.interrupt(json!({"op":"reconcile","generation":1,"stopped":true,"completion":"dismiss"}));
+    assert_eq!(counts(), (2, 1, 2));
+    assert_eq!(f.count(), 1);
+    assert_eq!(f.state().model.spent, 1);
+}

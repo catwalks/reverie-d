@@ -5,6 +5,7 @@ mod shadow;
 pub(crate) use experiment::Review;
 mod somatic;
 mod store;
+pub(crate) mod trial;
 pub(crate) use shadow::Shadow;
 
 use std::fs::{File, TryLockError};

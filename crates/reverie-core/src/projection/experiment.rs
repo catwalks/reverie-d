@@ -32,7 +32,7 @@ pub struct Finding {
     pub pruned: usize,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Label {
     Useful,
@@ -73,11 +73,11 @@ impl Lexicon {
 impl Question {
     fn new(salt: &Fingerprint, candidate: Option<&Score>) -> Self {
         let emergency = candidate.is_some_and(|s| s.emergency);
-        let cards: Vec<_> = candidate
-            .into_iter()
-            .flat_map(|s| &s.cards)
-            .map(|id| card_key(salt, id))
-            .collect();
+        Self::for_cards(salt, candidate.map_or(&[], |s| &s.cards[..]), emergency)
+    }
+
+    pub(super) fn for_cards(salt: &Fingerprint, ids: &[String], emergency: bool) -> Self {
+        let cards: Vec<_> = ids.iter().map(|id| card_key(salt, id)).collect();
         let target = revision(&format!(
             "review/target/v1/{salt:?}/{emergency}/{}",
             cards.concat()

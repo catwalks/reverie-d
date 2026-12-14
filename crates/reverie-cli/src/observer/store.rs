@@ -62,7 +62,7 @@ pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match (id, version) {
-        (0x52565244, 1..=8) => Ok(()),
+        (0x52565244, 1..=8 | 10) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -171,7 +171,7 @@ pub(super) fn shadow(
 // v1 / v2 are the original observer / coordinator. Adding feeds upgrades
 // each independently to v3 / v4. The direct stream adds v5 / v6 and experiments v7 / v8.
 pub(super) fn coordinated(db: &Connection) -> Result<bool> {
-    Ok(matches!(version(db)?, 2 | 4 | 6 | 8))
+    Ok(matches!(version(db)?, 2 | 4 | 6 | 8 | 10))
 }
 
 fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<()> {
@@ -390,7 +390,13 @@ pub(super) fn version(db: &Connection) -> Result<u32> {
 // Versions come in pairs, preserving the optional coordinator. All schema
 // changes, including clearing withdrawn experiment data, commit with the scan.
 fn prepare(db: &Connection, owner: &Authority) -> Result<()> {
-    let target = if owner.experiment().is_some() {
+    // A trial can only be enabled after installing the coordinator (even version).
+    let target = if owner.trial().is_some() {
+        if !coordinated(db)? {
+            return Err(INVALID);
+        }
+        10
+    } else if owner.experiment().is_some() {
         7
     } else if owner.somatic().is_some() {
         5
@@ -404,6 +410,7 @@ fn prepare(db: &Connection, owner: &Authority) -> Result<()> {
         (3, include_str!("sources.sql")),
         (5, include_str!("somatic.sql")),
         (7, include_str!("experiment.sql")),
+        (10, include_str!("trial.sql")),
     ] {
         if current < level && level <= target {
             db.execute_batch(sql)?;
@@ -413,6 +420,9 @@ fn prepare(db: &Connection, owner: &Authority) -> Result<()> {
     }
     if current >= 7 && owner.experiment().is_none() {
         db.execute("DELETE FROM experiment_polls", [])?;
+    }
+    if current == 10 && owner.trial().is_none() {
+        db.execute("DELETE FROM trial_events", [])?;
     }
     Ok(())
 }

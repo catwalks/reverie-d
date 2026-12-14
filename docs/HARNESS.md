@@ -35,6 +35,8 @@ With one prompt scan, expect one proposed poll, one routine wake near a proposal
 
 For a paired comparison with agent judgments, the [field experiment](EXPERIMENT.md) adds `reverie shadow --channels` and `reverie review`. Remove the experiment configuration before enabling delivery.
 
+For a separately approved [supervised trial](TRIAL.md), add `[trial]` to a fresh delivery home. In this mode `reverie codex --offer ID` requires the operator to select a specific offer. Use `reverie trial` to log actual routine wakes and review outcomes.
+
 Once delivery is enabled, [`reverie shadow --issue`](RECURRENCE.md#issue-shadow) reviews possible repeats in coordinated polls and committed grants. This separate report uses the handled history available at each decision. It leaves all choices and feedback with the original gate and consumer.
 
 ## Opt in to one workspace
