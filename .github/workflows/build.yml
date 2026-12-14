@@ -1,0 +1,72 @@
+name: Rust builds
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-15
+            target: aarch64-apple-darwin
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check release source
+        if: inputs.release
+        run: |
+          test -f Cargo.toml && test -f Cargo.lock || { echo "Release requires Cargo.toml and Cargo.lock"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup override set stable
+          rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
+      - name: Smoke test only until the first Rust project lands
+        if: "!inputs.release && hashFiles('Cargo.toml') == ''"
+        run: |
+          if git log -1 --format=%H origin/main -- Cargo.toml | grep -q . || git ls-files | grep -E '(^|/)Cargo\.(toml|lock)$|\.rs$'; then
+            echo "::error::Missing root Cargo.toml"
+            exit 1
+          fi
+          echo "::notice::No crate yet. Testing the pipeline on a temporary binary."
+          cargo init --bin --name reverie-d --vcs none .
+          cargo generate-lockfile
+      - name: Check, test and package
+        env:
+          RELEASE: ${{ inputs.release }}
+          TARGET: ${{ matrix.target }}
+          CARGO_TARGET_DIR: target
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          cargo build --locked --release --bin reverie-d
+          python .github/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
