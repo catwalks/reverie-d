@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — observation only through M3.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. Delivery, agent integration, other channels and service installation are planned.
+**Status — local fake writers through M4.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. Real agent integration, other channels and service installation are planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -206,6 +206,8 @@ Relax the threshold toward its baseline over time so a quiet system can recover 
 
 ## Layer 4 — Presence, claims and crash recovery
 
+M4 implements the [local protocol](DELIVERY.md) with fake writers. The subscriber checks for one offer at a time. Interactive, manual and hook clients simulate their roles. The wrapped harness, executable hook and child supervision below are design targets for M5.
+
 ### 4.1 One local coordinator
 
 A single daemon holds the OS lock on `leases/active.lock` for its lifetime. It serializes logical leases for `interactive`, `manual` and `spark` clients in SQLite. CLI processes request leases over local IPC. Bind renew, release and feedback to a unique lease ID, owner and increasing grant generation. A PID is a diagnostic hint only.
@@ -216,7 +218,7 @@ A single daemon holds the OS lock on `leases/active.lock` for its lifetime. It s
 
 ### 4.2 Spark envelope draft
 
-Only the confirmed consumer receives the actionable delivery. Grant credentials travel separately and never appear in audit or inbox exports. This is the [resume example](SIMULATION.md) under simple decay. `fresh` marks evidence first observed during this decision. Channel records the original source even after replay.
+The [M4 envelope](../crates/reverie-core/src/projection/mod.rs) uses a numeric spark ID, epoch seconds, a core ID and a flat array of approved cards. It includes only memory references. The example below illustrates the proposed multi-channel format. Only the confirmed consumer receives the actionable delivery. Grant credentials travel separately and never appear in audit or inbox exports. This is the [resume example](SIMULATION.md) under simple decay. `fresh` marks evidence first observed during this decision. Channel records the original source even after replay.
 
 ```json
 {
@@ -286,6 +288,8 @@ Stop writing before submitting terminal feedback. If a consumer may still be wri
 
 ## Layer 5 — Agent judgment and feedback
 
+M4 accepts all five outcomes from fake writers. Its optional outbox records a local event with no message body. The actions, authoring, notes and pushes in §§5.1–5.2 describe future harness behavior.
+
 ### 5.1 Wake cycle
 
 1. Confirm the grant, load the identity and its boundaries, then inspect the approved cards and structured evidence in the envelope.
@@ -302,13 +306,13 @@ Stop writing before submitting terminal feedback. If a consumer may still be wri
 
 ### 5.3 Feedback and calibration
 
-The CLI uses the active consumer’s private grant context. A spark ID alone is insufficient.
+The M4 CLI reads the active consumer’s private grant context as JSON on stdin. A spark ID alone is insufficient. In this example the client supplies the context through a private pipe for spark 1.
 
 ```sh
-reverie feedback spk_01J9A --outcome dismiss
+reverie feedback 1 --outcome dismiss
 ```
 
-The first simulation uses only the habituation and threshold columns plus issue-specific snoozing. All numeric choices are provisional. The remaining columns describe later experiments. `--created` reports an authored contribution. `no_feedback` is a daemon result, never an agent choice.
+The first simulation uses only the habituation and threshold columns plus issue-specific snoozing. M4 also exercises configurable cooldowns with fake writers. All numeric choices are provisional. The remaining columns describe later experiments. A proposed `--created` flag would report an authored contribution. `no_feedback` is a daemon result, never an agent choice.
 
 | Outcome | `restlessness` | `satiety` | `generativity` | Cluster `habituation` | Threshold $\theta$ | Implicit Hebbian $w^{\text{hebb}}$ | Cooldown |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -332,12 +336,18 @@ Available offline
 - [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
 
+Available with [M4 fake writers](DELIVERY.md#controls)
+
+- `reverie fake` exercises offer discovery, claims, renewal and completion.
+- `reverie pause [SECONDS]` and `reverie resume` control new sparks.
+- `reverie status --json` also reports the current lease, budget, gate state and pending export work.
+- `reverie feedback` accepts a private grant context. `reverie reconcile` resolves an uncertain generation after verification.
+
 Planned runtime commands
 
 - `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
-- Future status fields include endocrine state, active writer leases, daily budget and optional learned edges.
+- Future status fields include endocrine state and optional learned edges.
 - `reverie ref show <ref_id>` would resolve a permitted, unexpired reference during sandboxed exploration.
-- `reverie pause [duration]` and `reverie resume` control new wakes.
 - `reverie wrap -- <cmd>` coordinates interactive presence.
 
 ---
@@ -408,11 +418,11 @@ $REVERIE_HOME/
 ├── consent.toml      # Owner-controlled sensory, history, external, and wake_hook permissions
 ├── temperament.toml  # Agent-controlled seed-derived endocrine constants & gate config
 ├── lexicon/          # Agent-deployed & continuously evolved trusted concept cards (*.md)
-├── state.db          # M3 evidence, activations and bounded decision summaries
+├── state.db          # M3 observations and optional M4 delivery state, events and receipts
 ├── sparks.jsonl      # Recoverable, sanitized audit export
 ├── reverie.sock      # Local NDJSON IPC (named pipe on Windows)
 ├── inbox/            # Discoverable offers, no grant credentials
-├── outbox/           # Local reach_out notes
+├── outbox/           # Optional M4 reach_out event view
 ├── leases/           # M3 daemon instance lock (active.lock)
 └── logs/             # Bounded operational diagnostics
 ```
@@ -424,5 +434,5 @@ $REVERIE_HOME/
 1. **[Offline simulation](SIMULATION.md) — implemented.** Both estimators pass the synthetic suite. Simple decay remains the baseline.
 2. **[Projection and policy](PROJECTION.md) — implemented for one snapshot.** Validate consent, pin card revisions and check that private markers stay out of reports.
 3. **[Observation over time](OBSERVATION.md) — implemented.** Preserve origin, source age and revocation through replay and restarts.
-4. **Local delivery.** Pass the [claim and recovery tests](#delivery) with fake writers before connecting a real identity.
+4. **[Local delivery](DELIVERY.md) — implemented with fake writers.** Exercise the [claim and recovery tests](#delivery) before connecting a real identity.
 5. **Runtime integration.** Verify packaging, real resource use, cooperating clients and opt-in adapters on each target. Evaluate additional models only against measured baselines.

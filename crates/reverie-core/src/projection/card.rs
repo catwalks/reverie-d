@@ -5,9 +5,9 @@ use sha2::{Digest, Sha256};
 
 use super::Error;
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Copy, Deserialize, PartialEq, serde::Serialize, Debug)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Kind {
+pub enum Kind {
     Somatic,
     Epistemic,
     Concept,

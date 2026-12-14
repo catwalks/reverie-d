@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot or observe authorized notes over time. M3 stops at observation. No command launches an agent.
+Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot, observe authorized notes over time and coordinate local fake writers. Delivery is off by default. No command launches an agent.
 
 ## Try a read-only preview
 
@@ -29,6 +29,17 @@ cargo run --locked -- status --json
 ```
 
 The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has no authorized notes. For continuous observation, run `cargo run --locked -- daemon` in the foreground and use Ctrl+C to stop it. Each process starts with a 30-second grace period, including `--once`. [The observation guide](docs/OBSERVATION.md) covers sampling, replay, privacy and a worked example.
+
+## Exercise local delivery
+
+The [M4 guide](docs/DELIVERY.md) walks through a grant, a feedback retry and recovery from an uncertain writer in a disposable home. The coordinator shares one writer slot across interactive, manual, subscriber, inbox and hook stand-ins. It never runs a real hook or sends a notification.
+
+To run the process race and crash tests in isolated homes, use
+
+```sh
+cargo test --locked -p reverie-cli --test delivery
+cargo test --locked -p reverie-cli --bin reverie observer::delivery
+```
 
 ## Try the simulator
 

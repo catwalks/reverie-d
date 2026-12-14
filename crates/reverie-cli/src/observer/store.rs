@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
+use reverie_core::delivery::Frame;
 use reverie_core::projection::Error;
 use reverie_core::projection::history::{
     Cycle, Fingerprint, History, Origin, Reading, Summary, Trace,
@@ -15,9 +16,9 @@ use crate::files::Location;
 use crate::home::{self, Authority};
 
 #[derive(Debug)]
-pub(super) struct Failure(&'static str);
-type Result<T> = std::result::Result<T, Failure>;
-const INVALID: Failure = Failure("invalid_or_unavailable_state");
+pub(crate) struct Failure(pub(super) &'static str);
+pub(super) type Result<T> = std::result::Result<T, Failure>;
+pub(super) const INVALID: Failure = Failure("invalid_or_unavailable_state");
 
 impl From<rusqlite::Error> for Failure {
     fn from(_: rusqlite::Error) -> Self {
@@ -35,7 +36,7 @@ impl From<Failure> for io::Error {
     }
 }
 
-fn open(path: &Path, write: bool) -> Result<Connection> {
+pub(super) fn open(path: &Path, write: bool) -> Result<Connection> {
     let mode = if write {
         OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {
@@ -52,11 +53,11 @@ fn open(path: &Path, write: bool) -> Result<Connection> {
     Ok(conn)
 }
 
-fn schema(db: &Connection, create: bool) -> Result<()> {
+pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match (id, version) {
-        (0x52565244, 1) => Ok(()),
+        (0x52565244, 1 | 2) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -70,7 +71,7 @@ fn schema(db: &Connection, create: bool) -> Result<()> {
     }
 }
 
-fn load(db: &Connection) -> Result<History> {
+pub(super) fn load(db: &Connection) -> Result<History> {
     let (serial, suppress_unknown_until) =
         db.query_row("SELECT serial,suppress_until FROM meta", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -173,18 +174,40 @@ pub(super) fn observe(
     let mut db = open(&path, true)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     schema(&tx, true)?;
+    let cycle = scan(&tx, location, owner, notes, reading, None)?;
+    if version(&tx)? == 2 {
+        tx.execute("UPDATE coordinator SET frame=NULL", [])?;
+    }
+    tx.commit()?;
+    Ok(cycle)
+}
+
+pub(super) fn version(db: &Connection) -> Result<u32> {
+    Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+pub(super) fn scan(
+    tx: &Connection,
+    location: &Location,
+    owner: &Authority,
+    notes: &[String],
+    reading: Reading,
+    delivery: Option<(reverie_core::projection::history::Clock, &Frame)>,
+) -> Result<Cycle> {
     let (salt, roots): (Fingerprint, String) =
         tx.query_row("SELECT salt,roots FROM meta", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })?;
-    let mut history = load(&tx)?;
+    let mut history = load(tx)?;
     let scan = owner.scan(notes, &salt, roots != owner.roots);
-    let cycle = history
-        .observe(&owner.cards, scan, reading)
-        .map_err(|error| match error {
-            Error::FragmentLimit => Failure("incomplete_scan (fragment_limit)"),
-            _ => INVALID,
-        })?;
+    let cycle = match delivery {
+        Some((clock, frame)) => history.observe_at(&owner.cards, scan, clock, Some(frame)),
+        None => history.observe(&owner.cards, scan, reading),
+    }
+    .map_err(|error| match error {
+        Error::FragmentLimit => Failure("incomplete_scan (fragment_limit)"),
+        _ => INVALID,
+    })?;
     // Reject a mixed snapshot if policy or approved revisions changed mid-scan.
     if home::authority(location)
         .map_err(|_| Failure("authority_changed"))?
@@ -193,8 +216,7 @@ pub(super) fn observe(
     {
         return Err(Failure("authority_changed"));
     }
-    save(&tx, owner, &history, &cycle)?;
-    tx.commit()?;
+    save(tx, owner, &history, &cycle)?;
     Ok(cycle)
 }
 
@@ -204,20 +226,25 @@ pub(super) enum Snapshot {
     Observed(Box<Cycle>, Vec<Summary>),
 }
 
-pub(super) fn status(location: &Location, owner: &Authority, now: u64) -> Result<Snapshot> {
+pub(super) fn status(
+    location: &Location,
+    owner: &Authority,
+    now: u64,
+) -> Result<(Snapshot, Option<super::delivery::View>)> {
     let Some(path) = location.database(false).map_err(|_| INVALID)? else {
-        return Ok(Snapshot::Empty);
+        return Ok((Snapshot::Empty, None));
     };
     let mut db = open(&path, false)?;
     let tx = db.transaction()?;
     // A failed or interrupted first scan can leave an empty database file.
     if tx.query_row("PRAGMA page_count", [], |r| r.get::<_, i64>(0))? == 0 {
-        return Ok(Snapshot::Empty);
+        return Ok((Snapshot::Empty, None));
     }
     schema(&tx, false)?;
+    let delivery = super::delivery::view(&tx, owner, now)?;
     let scope: String = tx.query_row("SELECT scope FROM meta", [], |r| r.get(0))?;
     if scope != owner.scope {
-        return Ok(Snapshot::NeedsScan);
+        return Ok((Snapshot::NeedsScan, delivery));
     }
     let limits = owner.limits();
     let mut stmt = tx.prepare("SELECT summary FROM decisions ORDER BY sequence DESC LIMIT ?")?;
@@ -229,7 +256,7 @@ pub(super) fn status(location: &Location, owner: &Authority, now: u64) -> Result
         }
     }
     if recent.is_empty() {
-        return Ok(Snapshot::NeedsScan);
+        return Ok((Snapshot::NeedsScan, delivery));
     }
     let last = recent.remove(0);
     let mut stmt = tx.prepare(
@@ -251,8 +278,15 @@ pub(super) fn status(location: &Location, owner: &Authority, now: u64) -> Result
         return Err(INVALID);
     }
     if traces.iter().any(|t| t.expires <= now) {
-        return Ok(Snapshot::NeedsScan);
+        return Ok((Snapshot::NeedsScan, delivery));
     }
+    let frame: Option<Frame> = if version(&tx)? == 2 {
+        let data: Option<String> =
+            tx.query_row("SELECT frame FROM coordinator", [], |r| r.get(0))?;
+        data.map(|s| serde_json::from_str(&s)).transpose()?
+    } else {
+        None
+    };
     let current = owner
         .cards
         .replay(
@@ -260,8 +294,8 @@ pub(super) fn status(location: &Location, owner: &Authority, now: u64) -> Result
             last.clock,
             owner.blocks(),
             owner.cap(),
-            last.counts,
-            last.activity,
+            (last.counts, last.activity),
+            frame.as_ref(),
         )
         .map_err(|_| INVALID)?;
     let mut stmt = tx.prepare("SELECT card,activation FROM activations")?;
@@ -271,5 +305,5 @@ pub(super) fn status(location: &Location, owner: &Authority, now: u64) -> Result
     if current.summary.decision != last.decision || current.activations != saved {
         return Err(INVALID);
     }
-    Ok(Snapshot::Observed(Box::new(current), recent))
+    Ok((Snapshot::Observed(Box::new(current), recent), delivery))
 }

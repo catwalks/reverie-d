@@ -134,6 +134,26 @@ const RESERVED: &[&str] = &[
 ];
 
 impl Location {
+    pub fn socket_path(&self) -> PathBuf {
+        self.path.join("reverie.sock")
+    }
+
+    #[cfg(unix)]
+    pub fn prepare_socket(&self) -> io::Result<()> {
+        use cap_std::fs::PermissionsExt;
+        use std::os::unix::fs::FileTypeExt;
+        if self.dir.dir_metadata()?.permissions().mode() & 0o077 != 0 {
+            return Err(unsafe_path());
+        }
+        // The caller holds the identity lock. A killed coordinator can leave
+        // a socket behind. Never unlink an arbitrary object in its place.
+        let socket = self.socket_path();
+        match std::fs::symlink_metadata(&socket) {
+            Ok(m) if m.file_type().is_socket() => self.dir.remove_file("reverie.sock"),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            _ => Err(unsafe_path()),
+        }
+    }
     fn id(&self) -> FileId {
         *self.ancestors.last().expect("directory has an identity")
     }
@@ -255,6 +275,25 @@ impl Location {
         };
         private_file(&leases, "active.lock", create)
     }
+}
+
+/// Replace only reserved, regular export files. Never open a destination for
+/// truncation. The coordinator owns these names while it holds the home lock.
+pub fn export(dir: &Dir, name: &str, contents: Option<&[u8]>) -> io::Result<()> {
+    let pending = format!(".{name}.pending");
+    if private_file(dir, &pending, false)?.is_some() {
+        dir.remove_file(&pending)?;
+    }
+    let exists = private_file(dir, name, false)?.is_some();
+    if let Some(bytes) = contents {
+        if !create_new(dir, pending.as_ref(), bytes)? {
+            return Err(unsafe_path());
+        }
+        dir.rename(&pending, dir, name)?;
+    } else if exists {
+        dir.remove_file(name)?;
+    }
+    Ok(())
 }
 
 fn private_file(dir: &Dir, name: &str, create: bool) -> io::Result<Option<std::fs::File>> {

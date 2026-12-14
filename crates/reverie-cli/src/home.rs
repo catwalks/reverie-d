@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use cap_std::fs::Dir;
 use reverie_core::PARAMETERS;
+use reverie_core::delivery;
 use reverie_core::projection::history::{Limits, Scan};
 use reverie_core::projection::{Blocks, Error, Lexicon, Report, revision, valid_id};
 use serde::{Deserialize, Serialize};
@@ -25,14 +26,14 @@ max_total_bytes = 1048576
 max_fragments = 2048
 signal_cap = 0.80
 
-# Static blocks for offline evaluation. No grant is ever issued.
+# Owner blocks shared by previews, observations and fake spark claims.
 [gate]
 paused = false
 quiet = false
 # daily_limit = 0
 # absolute_limit = 0
 
-# Used only by the observation-only daemon.
+# Repeated observation and bounded history.
 [observation]
 interval_s = 60
 retention_s = 86400
@@ -40,6 +41,17 @@ sample_size = 128
 max_traces = 2048
 max_decisions = 128
 grace_s = 30
+
+# M4 is opt-in. Only local fake writers are supported.
+[delivery]
+fake_writers = false
+time_zone = "UTC"
+queue_s = 300
+offer_s = 60
+lease_s = 30
+hook_delay_s = 10
+cooldown_s = 300
+outbox = false
 "#;
 
 const BASAL: [(&str, &str); 9] = [
@@ -72,6 +84,13 @@ struct Consent {
     gate: Blocks,
     #[serde(default)]
     observation: Limits,
+    #[serde(default, skip_serializing_if = "default_delivery")]
+    delivery: delivery::Policy,
+}
+
+// Preserve the scope fingerprint of M3 homes with default settings.
+fn default_delivery(p: &delivery::Policy) -> bool {
+    *p == delivery::Policy::default()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -140,6 +159,8 @@ fn policy(home: &Dir) -> io::Result<Consent> {
     let m = &consent.memory;
     if consent.version != 1
         || !consent.observation.valid()
+        || !consent.delivery.valid()
+        || jiff::tz::TimeZone::get(&consent.delivery.time_zone).is_err()
         || [
             m.max_files,
             m.max_entries,
@@ -313,6 +334,9 @@ pub fn authority(location: &Location) -> io::Result<Authority> {
 }
 
 impl Authority {
+    pub fn delivery(&self) -> &delivery::Policy {
+        &self.consent.delivery
+    }
     pub fn limits(&self) -> Limits {
         self.consent.observation
     }

@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M3 are implemented. M4 is next.** The simulator, read-only preview and persistent observer share one gate. The next question is how to authorize one cooperating writer safely, including when processes crash or replies arrive late.
+**M1 through M4 are implemented. M5 is next.** The simulator, preview, observer and local fake writers share one gate. The next step is to choose one opt-in harness and verify that both interactive and background work respect the lease for a test identity.
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -13,12 +13,12 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M1 · Implemented** | Offline `reverie sim` | Both estimators pass the [eight scenarios](SIMULATION.md#acceptance-suite). Repeated decision traces agree. |
 | **M2 · Implemented** | `reverie init` and read-only `reverie dry-run` | Authorized Markdown produces explainable observations and a safe preview. Copies, revoked inputs and unapproved cards cannot supply extra support. |
 | **M3 · Implemented** | [Observation-only `reverie daemon` and `reverie status`](OBSERVATION.md) | Bounded history, elapsed-time decay and replay survive restarts. No agent is launched. |
-| **M4 · Next** | Local claims, leases, delivery and feedback with fake writers | Races, crashes and late replies preserve a single writer, one budget debit per grant and one update per accepted outcome. |
-| **M5 · Planned** | One opt-in harness integration | A cooperating interactive session and a background consumer can share one identity safely on one machine. |
+| **M4 · Implemented** | [Local claims, leases, delivery and feedback with fake writers](DELIVERY.md) | Races, crashes and late replies preserve a single writer, one budget debit per grant and one update per accepted outcome. |
+| **M5 · Next** | One opt-in harness integration | A cooperating interactive session and a background consumer can share one identity safely on one machine. |
 | **M6 · Planned** | Optional external and physical channels | Source authority, evidence lineage and emergency eligibility hold under mixed input. Measure each channel’s contribution independently. |
 | **M7 · Open** | Calibration on representative, consented activity | Compare useful wakes, misses, dismissals, human interruptions and cost against the memory-only baseline. |
 
-The order describes dependencies. Dates and the first harness are deliberately open. All commands after M3 are proposed.
+The order describes dependencies. Dates and the first harness are deliberately open. Commands for real harnesses, reference resolution and external actions remain proposals.
 
 ## M2 · From notes to a proposal
 
@@ -42,7 +42,7 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M3 — Observe over time.** The [observation guide](OBSERVATION.md) describes the SQLite snapshot, replay rules and measured costs. The [core tests](../crates/reverie-core/src/projection/tests.rs) cover suspend, clock rollback, sampling and expiry. The [CLI tests](../crates/reverie-cli/tests/observation.rs) exercise restarts, read-only status, deletion, revocation, pruning, lock contention and transaction rollback.
 
-**M4 — Authorize one writer.** Implement the [delivery state machine](ARCHITECTURE.md#delivery). Race an interactive wrapper, subscriber, inbox reader and hook. Inject failure before and after every durable transition. An unclaimed offer can expire freely. An uncertain grant blocks further writers until reconciled. Test duplicate feedback, stale consumers and repair of exported views.
+**M4 — Authorize one writer.** The [delivery guide](DELIVERY.md) covers opt-in operation and recovery. The [process tests](../crates/reverie-cli/tests/delivery.rs) race two subscribers, an inbox reader, an interactive client and a fake hook. They also check late claims, a surviving client, duplicate feedback and export repair. [Child-process crash tests](../crates/reverie-cli/src/observer/delivery/tests.rs) interrupt transactions before and after commit. An unclaimed offer can expire freely. An uncertain grant blocks all new writers until reconciled.
 
 **M5 — Close the loop.** Choose one harness with a usable presence signal and sandbox. Start with a test identity and local outbox. Verify all five handling outcomes, including issue-specific deferral, and confirm that an interactive lease suppresses wakes. Keep credentials with the adapter. Concurrent writers on different hosts remain outside v0.1.
 

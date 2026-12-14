@@ -1,4 +1,5 @@
-//! A single foreground observer, with no consumer, grant, or feedback path.
+//! One foreground observer. Fake writers are an explicit owner opt-in.
+pub(crate) mod delivery;
 mod store;
 
 use std::fs::{File, TryLockError};
@@ -58,8 +59,11 @@ fn poll(location: &Location, reading: Reading) -> io::Result<(Cycle, u64)> {
 
 pub fn run(once: bool, json: bool) -> io::Result<()> {
     let location = location()?;
-    home::authority(&location)?;
+    let owner = home::authority(&location)?;
     let _lock = acquire(&location)?;
+    if owner.delivery().fake_writers {
+        return delivery::run(&location, once, json);
+    }
     let start = Instant::now();
     let mut previous = None;
     loop {
@@ -79,16 +83,7 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
             before.elapsed().as_micros(),
             allocations.bytes_max
         );
-        {
-            let mut out = io::stdout().lock();
-            if json {
-                serde_json::to_writer(&mut out, &cycle)?;
-                writeln!(out)?;
-            } else {
-                show(&mut out, &cycle)?;
-            }
-            out.flush()?;
-        }
+        render(&cycle, json)?;
         if once {
             return Ok(());
         }
@@ -96,6 +91,17 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
         // Wait from completion. Never issue a catch-up burst after sleep.
         std::thread::sleep(Duration::from_secs(interval));
     }
+}
+
+fn render(cycle: &Cycle, json: bool) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    if json {
+        serde_json::to_writer(&mut out, cycle)?;
+        writeln!(out)?;
+    } else {
+        show(&mut out, cycle)?;
+    }
+    out.flush()
 }
 
 fn line(out: &mut impl Write, s: &Summary) -> io::Result<()> {
@@ -167,13 +173,22 @@ struct Status {
     state: &'static str,
     last: Option<Box<Cycle>>,
     recent: Vec<Summary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery: Option<delivery::View>,
 }
 
 pub fn status(json: bool) -> io::Result<()> {
     let location = location()?;
     let owner = home::authority(&location)?;
     let running = running(&location)?;
-    let (state, last, recent) = match store::status(&location, &owner, wall()?)? {
+    let (snapshot, mut delivery) = store::status(&location, &owner, wall()?)?;
+    if let Some(d) = &mut delivery
+        && !running
+        && d.writer.is_some()
+    {
+        d.uncertain = true;
+    }
+    let (state, last, recent) = match snapshot {
         store::Snapshot::Empty => ("unobserved", None, vec![]),
         store::Snapshot::NeedsScan => ("needs_scan", None, vec![]),
         store::Snapshot::Observed(cycle, prior) => ("observed", Some(cycle), prior),
@@ -183,7 +198,12 @@ pub fn status(json: bool) -> io::Result<()> {
         serde_json::to_writer(
             &mut out,
             &Status {
-                mode: "observation_only",
+                mode: if owner.delivery().fake_writers {
+                    "fake_writers"
+                } else {
+                    "observation_only"
+                },
+                delivery,
                 running,
                 state,
                 last,
@@ -193,6 +213,22 @@ pub fn status(json: bool) -> io::Result<()> {
         writeln!(out)
     } else {
         writeln!(out, "observer running={running} state={state}")?;
+        if let Some(d) = delivery {
+            let number = |id: Option<u64>| id.map_or_else(|| "-".into(), |n| n.to_string());
+            writeln!(
+                out,
+                "delivery generation={} writer={} uncertain={} spark={} offer={} spent={} day={} threshold={:.3} exports_pending={}",
+                d.generation,
+                d.writer.map_or_else(|| "-".into(), preview::label),
+                d.uncertain,
+                number(d.active_spark),
+                number(d.offer.map(|o| o.offer_id)),
+                d.spent,
+                d.day,
+                d.threshold,
+                d.exports_pending
+            )?;
+        }
         if let Some(current) = last {
             show(&mut out, &current)?;
             if !recent.is_empty() {

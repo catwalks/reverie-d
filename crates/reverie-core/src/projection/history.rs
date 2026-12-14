@@ -74,7 +74,7 @@ pub struct Clock {
 }
 
 impl Clock {
-    fn advance(last: Option<Self>, reading: Reading, limits: Limits) -> Self {
+    pub fn advance(last: Option<Self>, reading: Reading, limits: Limits) -> Self {
         let wall = reading.wall;
         let Some(prev) = last else {
             return Self {
@@ -207,6 +207,8 @@ pub struct Trace {
     pub signal: f64,
     pub valence: f64,
     pub selected: bool,
+    #[serde(skip)]
+    pub(super) first_observation: bool,
 }
 
 impl Trace {
@@ -221,6 +223,7 @@ impl Trace {
             signal,
             valence,
             selected: false,
+            first_observation: false,
         }
     }
 }
@@ -245,6 +248,20 @@ impl History {
         scan: Scan<'_>,
         reading: Reading,
     ) -> Result<Cycle, Error> {
+        let clock = Clock::advance(self.clock, reading, scan.limits);
+        self.observe_at(lexicon, scan, clock, None)
+    }
+
+    pub fn observe_at(
+        &mut self,
+        lexicon: &Lexicon,
+        scan: Scan<'_>,
+        clock: Clock,
+        frame: Option<&crate::delivery::Frame>,
+    ) -> Result<Cycle, Error> {
+        if self.clock.is_some_and(|last| clock.at < last.at) {
+            return Err(Error::InvalidHistory);
+        }
         if !scan.limits.valid()
             || scan.max_fragments == 0
             || !(0.0..=1.0).contains(&scan.signal_cap)
@@ -256,8 +273,8 @@ impl History {
             ..Counts::default()
         };
         let groups = markdown::extract(scan.notes, scan.max_fragments, &mut counts)?;
-        let clock = Clock::advance(self.clock, reading, scan.limits);
         let mut activity = Activity::default();
+        let prior_serial = self.serial;
         let mut absent = std::mem::take(&mut self.origins);
         let mut pending = vec![];
         let mut eligible = vec![];
@@ -321,14 +338,17 @@ impl History {
                 if rule == Rule::Fallback {
                     counts.fallbacks += usize::from(signal > 0.0);
                 } else if signal > 0.0 {
-                    traces.push(Trace::memory(
+                    let mut trace = Trace::memory(
                         entry.id,
                         card.to_owned(),
                         entry.first_seen,
                         entry.expires,
                         signal,
                         lexicon.cards[card].header.valence,
-                    ));
+                    );
+                    // Two scans may share the same whole-second timestamp.
+                    trace.first_observation = entry.id > prior_serial;
+                    traces.push(trace);
                 }
             }
         }
@@ -347,8 +367,8 @@ impl History {
             clock,
             scan.blocks,
             scan.signal_cap,
-            counts,
-            activity,
+            (counts, activity),
+            frame,
         )
     }
 
@@ -396,8 +416,8 @@ impl Lexicon {
         clock: Clock,
         blocks: Blocks,
         cap: f64,
-        mut counts: Counts,
-        activity: Activity,
+        (mut counts, activity): (Counts, Activity),
+        frame: Option<&crate::delivery::Frame>,
     ) -> Result<Cycle, Error> {
         counts.inactive_edges = 0;
         let mut gate = self.gate(blocks, &mut counts)?;
@@ -432,6 +452,9 @@ impl Lexicon {
                 .map_err(|_| Error::InvalidHistory)?;
         }
         gate.advance(clock.at).map_err(|_| Error::InvalidHistory)?;
+        if let Some(frame) = frame {
+            gate.restore(frame);
+        }
         let evaluation = gate.evaluate().map_err(|_| Error::Gate)?;
         let candidates: Vec<_> = evaluation
             .candidates
@@ -475,7 +498,11 @@ impl Lexicon {
             t.selected = used;
         }
         Ok(Cycle {
-            mode: "observation_only",
+            mode: if frame.is_some() {
+                "fake_writers"
+            } else {
+                "observation_only"
+            },
             model: Model::Decay,
             threshold,
             gate: blocks,

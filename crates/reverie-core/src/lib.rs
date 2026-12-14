@@ -1,6 +1,7 @@
 //! Deterministic, offline decision model. Only the runner knows the fixtures and labels.
 #![forbid(unsafe_code)]
 
+pub mod delivery;
 mod evidence;
 mod gate;
 mod model;

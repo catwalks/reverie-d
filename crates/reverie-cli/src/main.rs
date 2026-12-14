@@ -26,7 +26,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Observe authorized memory in the foreground. Never grant or deliver.
+    /// Exercise a local fake writer or inspect the current offer.
+    Fake(observer::delivery::Fake),
+    /// Submit an outcome for a stopped spark. Read private context JSON from stdin.
+    Feedback(observer::delivery::Feedback),
+    /// Resolve an uncertain grant after checking writer and destination.
+    Reconcile(observer::delivery::Reconcile),
+    /// Pause new sparks indefinitely or for a number of seconds.
+    Pause {
+        #[arg(value_parser=clap::value_parser!(u64).range(1..))]
+        seconds: Option<u64>,
+    },
+    /// Clear the coordinator pause and begin resume grace.
+    Resume,
+    /// Observe in the foreground. Serve fake clients only with owner opt-in.
     Daemon {
         /// Commit one observation and exit.
         #[arg(long)]
@@ -312,6 +325,11 @@ fn simulate(options: Options) -> Result<(), io::Error> {
 
 fn main() -> ExitCode {
     let (name, result) = match Cli::parse().command {
+        Command::Fake(args) => ("fake", args.run()),
+        Command::Feedback(args) => ("feedback", args.run()),
+        Command::Reconcile(args) => ("reconcile", args.run()),
+        Command::Pause { seconds } => ("pause", observer::delivery::pause(seconds)),
+        Command::Resume => ("resume", observer::delivery::resume()),
         Command::Daemon { once, json } => ("daemon", observer::run(once, json)),
         Command::Status { json } => ("status", observer::status(json)),
         Command::Sim(options) => ("sim", simulate(options)),

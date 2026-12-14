@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md) · [Projection](PROJECTION.md) · [Simulation](SIMULATION.md) · [Architecture](ARCHITECTURE.md)
 
-**M3 is observation only.** The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
+**Observation only is the default.** This guide describes the M3 behavior with [M4 fake writers](DELIVERY.md) disabled. The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
 
 ## Try it
 

@@ -15,6 +15,12 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    pub(crate) fn update(self, threshold: &mut f64) -> f64 {
+        let (h, delta) = self.increments();
+        *threshold = (*threshold + delta).clamp(PARAMETERS.min_threshold, PARAMETERS.max_threshold);
+        h
+    }
+
     fn increments(self) -> (f64, f64) {
         match self {
             Self::Reflect => (0.35, 0.0),
@@ -24,6 +30,16 @@ impl Outcome {
             Self::Defer { .. } => (0.0, 0.0),
         }
     }
+}
+
+pub(crate) fn recover(threshold: &mut f64, seconds: u64) -> f64 {
+    let factor = retention(seconds, PARAMETERS.recovery_half_life_s);
+    *threshold = PARAMETERS.baseline + (*threshold - PARAMETERS.baseline) * factor;
+    factor
+}
+
+pub(crate) fn habituate(level: &mut f64, increment: f64) {
+    *level = (*level + increment).min(1.0);
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -185,6 +201,7 @@ pub struct Gate<'a> {
     last_emergency: Option<u64>,
     snoozes: BTreeMap<&'a str, u64>,
     deliveries: BTreeMap<u64, Delivery<'a>>,
+    prior: &'a [crate::delivery::Target],
     handles: BTreeMap<&'a str, usize>,
 }
 
@@ -231,14 +248,14 @@ impl<'a> Gate<'a> {
             last_emergency: None,
             snoozes: BTreeMap::new(),
             deliveries: BTreeMap::new(),
+            prior: &[],
             handles: BTreeMap::new(),
         })
     }
 
     pub fn advance(&mut self, now: u64) -> Result<(), String> {
         let seconds = now.checked_sub(self.at).ok_or("clock moved backward")?;
-        let factor = retention(seconds, PARAMETERS.recovery_half_life_s);
-        self.threshold = PARAMETERS.baseline + (self.threshold - PARAMETERS.baseline) * factor;
+        let factor = recover(&mut self.threshold, seconds);
         for entry in self.pool.entries.values_mut() {
             entry.habituation *= factor;
         }
@@ -269,15 +286,31 @@ impl<'a> Gate<'a> {
             self.snoozes.insert(delivery.issue, until);
         }
         delivery.outcome = Some(outcome);
-        let (h, delta) = outcome.increments();
+        let h = outcome.update(&mut self.threshold);
         for id in &delivery.cards {
             if let Some(entry) = self.pool.entries.get_mut(id) {
-                entry.habituation = (entry.habituation + h).min(1.0);
+                habituate(&mut entry.habituation, h);
             }
         }
-        self.threshold =
-            (self.threshold + delta).clamp(PARAMETERS.min_threshold, PARAMETERS.max_threshold);
         Ok(FeedbackStatus::Applied)
+    }
+
+    /// Restore a coordinator's already time-adjusted policy and learning.
+    /// Replay of the evidence itself must finish before applying this frame.
+    pub(crate) fn restore(&mut self, frame: &'a crate::delivery::Frame) {
+        self.budget.routine = frame.spent;
+        self.policy.busy = frame.busy;
+        self.policy.uncertain = frame.uncertain;
+        self.policy.paused |= frame.paused;
+        self.policy.cooldown_until = frame.cooldown_until;
+        self.threshold = frame.threshold;
+        self.prior = &frame.handled;
+        for (&id, entry) in &mut self.pool.entries {
+            entry.habituation = frame.habituation.get(id).copied().unwrap_or_default();
+            if let Some(&until) = frame.snoozes.get(id) {
+                self.snoozes.insert(id, until);
+            }
+        }
     }
 
     fn blocked(&self) -> Option<Reason> {
@@ -336,12 +369,14 @@ impl<'a> Gate<'a> {
         if external_only && !p.external_only {
             return Reason::ExternalOnly;
         }
-        if self.deliveries.values().any(|d| {
-            d.issue == c.issue
-                && d.cards == c.cards
-                && !matches!(d.outcome, Some(Outcome::Defer { .. }))
-                && c.origins.iter().all(|o| d.origins.contains(o))
-        }) {
+        if self.prior.iter().any(|d| d.covers(c))
+            || self.deliveries.values().any(|d| {
+                d.issue == c.issue
+                    && d.cards == c.cards
+                    && !matches!(d.outcome, Some(Outcome::Defer { .. }))
+                    && c.origins.iter().all(|o| d.origins.contains(o))
+            })
+        {
             return Reason::Handled;
         }
         if c.score < self.threshold {

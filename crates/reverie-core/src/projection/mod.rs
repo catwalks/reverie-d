@@ -13,6 +13,7 @@ use crate::evidence::{Card, Edit, Kind, Observation};
 use crate::gate::{Gate, Policy};
 use crate::{Candidate, Channel, Model, Reason};
 
+pub use card::Kind as CardKind;
 pub use card::{Lexicon, revision, valid_id};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -111,6 +112,8 @@ pub struct Match {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Score {
+    #[serde(skip)]
+    pub issue: String,
     pub cards: Vec<String>,
     pub origins: Vec<OpaqueRef>,
     pub mean_activation: f64,
@@ -133,6 +136,7 @@ impl Score {
     // Private to this adapter. Only the scratch gate receives run-local handles.
     fn from_candidate(c: &Candidate<'_>) -> Self {
         Self {
+            issue: c.issue.to_owned(),
             cards: c.cards.iter().map(|s| s.to_string()).collect(),
             origins: c.origins.iter().map(|s| OpaqueRef(s.to_string())).collect(),
             mean_activation: c.mean_activation,
@@ -353,6 +357,86 @@ impl Lexicon {
             candidates,
             decision,
             preview,
+        })
+    }
+}
+
+/// Built only for the consumer of a committed spark. No grant credentials,
+/// source locators, unapproved hints or content digests belong here.
+#[derive(Serialize, Deserialize)]
+pub struct Envelope {
+    pub protocol: String,
+    pub spark_id: u64,
+    pub emitted_at: u64,
+    pub wake_kind: String,
+    pub core: String,
+    pub cards: Vec<EnvelopeCard>,
+    pub score: f64,
+    pub effective_threshold: f64,
+    pub refs: Vec<EnvelopeReference>,
+    pub allowed_outcomes: [String; 5],
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct EnvelopeCard {
+    pub lexicon_id: String,
+    pub kind: CardKind,
+    pub activation: f64,
+    pub card_text: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct EnvelopeReference {
+    pub ref_id: String,
+    pub lexicon_id: String,
+    pub channel: String,
+    pub fresh: bool,
+}
+
+impl Lexicon {
+    pub fn approved(&self, id: &str) -> bool {
+        self.cards.contains_key(id)
+    }
+
+    pub fn envelope(&self, cycle: &history::Cycle, spark_id: u64) -> Option<Envelope> {
+        let winner = cycle
+            .candidates
+            .iter()
+            .find(|c| c.reason == Reason::Winner)?;
+        let mut cards = vec![];
+        for id in &winner.cards {
+            let card = self.cards.get(id)?;
+            cards.push(EnvelopeCard {
+                lexicon_id: id.clone(),
+                kind: card.header.kind,
+                activation: *cycle.activations.get(id)?,
+                card_text: card.body.clone(),
+            });
+        }
+        let emitted_at = cycle.summary.clock.at;
+        let refs = cycle
+            .evidence
+            .iter()
+            .filter(|e| e.selected && winner.cards.contains(&e.card))
+            .map(|e| EnvelopeReference {
+                ref_id: e.origin.as_str().to_owned(),
+                lexicon_id: e.card.clone(),
+                channel: "memory".into(),
+                fresh: e.first_observation,
+            })
+            .collect();
+        Some(Envelope {
+            protocol: "reverie/v0.1".into(),
+            spark_id,
+            emitted_at,
+            wake_kind: "routine".into(),
+            core: winner.issue.clone(),
+            cards,
+            score: winner.score,
+            effective_threshold: cycle.threshold,
+            refs,
+            allowed_outcomes: ["reflect", "explore", "reach_out", "dismiss", "defer"]
+                .map(str::to_owned),
         })
     }
 }
