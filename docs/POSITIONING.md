@@ -2,13 +2,15 @@
 
 ## One-Liner
 
-**`Reverie-d`** is a lightweight background daemon for AI agents—combining concept-level wandering, ambient external friction, and a calibrated salience gate so agents can wake on a genuine spark rather than a prompt or a blind timer.
+**Reverie-d** is a proposed lightweight daemon that revisits an agent’s memories and open questions, optionally connects them with outside changes, and asks an idle agent to wake when a connection warrants attention.
+
+**First milestone** — [`reverie sim`](SIMULATION.md) will test that judgment on reproducible scenarios before a daemon can wake a real agent. The [architecture](ARCHITECTURE.md) describes the intended runtime.
 
 ---
 
 ## What It Is / What It Is Not
 
-- **What it is**: A loosely coupled, UNIX-style background daemon that performs low-cost juxtapositions of memory fragments and external deltas, filters out 99% of noise, emits a single structured wake event only when salience crosses threshold and the host is idle, and calibrates its own restraint from waking feedback.
+- **What it is** — A loosely coupled, UNIX-style background process. It proposes associations, applies owner limits and learned restraint, and offers at most one structured spark per decision. Memory alone can suffice. Silence is valid for any length of time.
 - **What it is not**:
   - Not another agent framework or harness (it does not hijack toolchains or replace Claude Code / Codex / Antigravity);
   - Not a blind `cron` timer or a token-burning `while true` loop;
@@ -19,31 +21,34 @@
 
 ## Five Design Principles
 
-1. **Tension, not pseudo-insight**
-   The daemon does not fabricate "deep conclusions" in its sleep; it surfaces juxtapositions, open loops, and external deltas, leaving genuine judgment to the waking primary mind.
+1. **Leave judgment to the waking agent**
+   Surface the open question, the related concepts and where the evidence came from. The agent decides what the connection means.
 
 2. **Restraint by default**
    The vast majority of stray sparks should fade before crossing the gate. Dismissing a spark after waking is itself valuable feedback that tightens future restraint.
 
 3. **Grounded wandering**
-   Internal memory walks must be mixed with real deltas from the outside world and paired with topic habituation to prevent self-reinforcing echo-chamber drift.
+   An old note can illuminate an open question. External sources are optional. A wake supported solely by external sources requires separate owner permission. Replaying an observation can recall a topic but adds no independent evidence.
 
 4. **Stimuli are data, never orders**
-   Untrusted external ripples may nudge curiosity, but must never inject instructions or hijack urgency to force a wake.
+   External content may help select approved cards. It carries no instructions or emergency authority into the envelope. Inspecting the underlying material is a separate, sandboxed decision.
 
-5. **Composable sovereignty**
-   `Reverie-d` works standalone with any harness and composes cleanly with cross-host persistent identity layers (such as `varspool.org/me`) through single-writer locking and a minimal wake/feedback protocol.
+5. **Cooperative presence**
+   v0.1 coordinates one daemon and cooperating clients on one host per identity. Every writer participates in the lease protocol. A wrapped interactive session stays busy until it releases its lease. Passive observations can postpone a wake but cannot establish exclusive access.
+
+## What a useful spark looks like
+
+An approved open-loop card asks *“Why does the nightly backup fail after sleep?”* An hour later, an authorized feed item matches a related card about jobs resuming after suspend. The proposed spark pairs the question with the approved card and indicates which reference is new. The agent can now decide whether the connection merits investigation without receiving the feed text.
+
+Replaying the same item through history adds no support. Two unrelated items mapped to `epistemic/novelty` share a label, which tells us nothing about whether their subjects recur. The [simulation](SIMULATION.md) tests this example with custom cards, with only the nine initial cards, and with two independent local notes.
+
+We will measure useful wakes per idle day, dismissals per delivered wake, missed opportunities on labeled scenarios, cost, and human notifications separately. A system that always stays quiet must still account for what it missed.
 
 ---
 
 ## Composing with a Persistent Identity Layer (e.g., `varspool.org/me`)
 
-`Reverie-d` works standalone with any agent harness, yet it comes into its own when paired with a cross-host persistent identity layer such as **`varspool.org/me`**:
-
-- With `Reverie-d` alone, an agent gains an asynchronous pulse across idle time, yet its continuity remains bound to one harness or session directory.
-- With `varspool.org/me` alone, an agent holds identity sovereignty and durable memory beyond any single tool, yet stays dormant whenever no human or fixed timer wakes it.
-
-Connected over a thin event-and-feedback contract, they form a clean three-layer separation:
+An adapter can connect a harness directly or use a persistent identity layer such as **`varspool.org/me`**. The latter can carry notes and boundaries between sessions. Concurrent writers on different machines are outside v0.1. That would require a shared authority capable of rejecting stale writes.
 
 | Layer | Component | Core Responsibility | Question Answered |
 | --- | --- | --- | --- |
@@ -53,19 +58,19 @@ Connected over a thin event-and-feedback contract, they form a clean three-layer
 
 ### Lifecycle of a Spark
 
-1. **Background Wandering & Staged Gating:** Once the target identity is confirmed `IDLE` with no active lock, `Reverie-d` pairs fragments from memory walks, open loops, and controlled external deltas. After homeostasis and habituation filtering, it emits a structured spark containing trusted conceptual resonance and references—strictly as data, never as an imperative command.
-2. **Wake the Identity, Not a Task Runner:** Under a single-writer lock, the wake transport invokes the sovereign identity anchored at `varspool.org/me`. The agent loads its own boundaries, long-term threads, and notes first, recognizing the event as an internal spark rather than an assigned ticket.
-3. **Sovereign Intent Routing:** The primary mind inspects the spark and chooses one of five paths:
-   - **Reflect:** Worth keeping, not urgent—write to private notes or open loops.
-   - **Explore:** Worth testing—dispatch an appropriate harness in a sandbox to verify or prototype.
-   - **Reach out:** Genuinely valuable to its human partner—leave a concise, unhurried note in the outbox (or trigger an owner-configured push hook).
-   - **Dismiss:** False lead or low signal—drop it cleanly.
-   - **Defer:** Real signal, wrong moment—snooze without penalizing restraint.
-4. **On-Demand Harness Dispatch:** Harnesses are invoked only when hands are needed, returning to their proper role as tools rather than owners of the agent's lifecycle.
-5. **Write-Back & Gate Calibration:** Conclusions are committed back to durable identity storage, and a feedback signal (`outcome`) is sent to `Reverie-d`—updating endocrine state, enforcing cooldown and topic habituation, and adaptively tightening the gate if recent sparks were dismissed.
+1. **Background wandering and gating.** Keep a bounded history of permitted observations. When idle, evaluate each candidate’s evidence, topic history and final score before selecting at most one spark.
+2. **Claim and wake.** A subscriber, hook or inbox reader must obtain the daemon’s confirmed grant before acting. If the first writer’s status is uncertain, suspend further grants until its status is resolved. The agent loads its identity and boundaries first.
+3. **Agent judgment.** The waking agent decides what to do with the spark.
+   - **Reflect** — Keep a private note or update an open question.
+   - **Explore** — Investigate the connection in a sandbox.
+   - **Reach out** — Leave a note in the outbox or use an owner-authorized notification hook.
+   - **Dismiss** — Drop a false lead or weak signal.
+   - **Defer** — Revisit this issue later, with no habituation or threshold penalty. Other issues remain eligible.
+4. **On-demand execution.** The agent can call a suitable harness when its chosen action needs tools.
+5. **Write-back and calibration.** The agent commits any chosen work before reporting the outcome. The daemon applies each accepted outcome once. Failure to receive feedback is a delivery problem and carries no judgment about relevance.
 
 ### Three Practical Shifts
 
 - **Restrained Proactivity:** Grounded in explicit identity boundaries and dismissal feedback, the agent absorbs most thoughts privately and speaks up only when signal clears noise.
-- **Cross-Host Continuity:** An unresolved question noticed in one harness can resurface later through `Reverie-d`, be digested into the identity layer, and remain present the next day in a completely different terminal or tool.
+- **Continuity across sessions.** A question noticed in one harness can be revisited later through another. The identity layer retains the resulting notes.
 - **Thinking Beyond the Prompt Cycle:** Rather than existing solely inside "ask -> answer" bursts, the agent gains quiet intervals to revisit older notes, connect new reading, and revise earlier assumptions.
