@@ -55,6 +55,7 @@ hook_delay_s = 10
 cooldown_s = 300
 outbox = false
 
+# Optional paired observation and private reviews are described in docs/EXPERIMENT.md.
 # Direct RAM observation and emergency settings are optional. See docs/SOMATIC.md.
 # [harness]
 # workspace = "/absolute/path/to/disposable-identity"
@@ -102,6 +103,16 @@ struct Consent {
     external: Option<External>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     somatic: Option<somatic::Policy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    experiment: Option<Experiment>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Experiment {
+    pub retention_s: u64,
+    pub max_polls: usize,
+    pub review_every: u64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -230,6 +241,14 @@ fn policy(home: &Dir) -> io::Result<Consent> {
         && (consent.delivery.enabled()
             || !consent.observation.valid()
             || !physical.valid(consent.observation))
+    {
+        return Err(io::Error::other("invalid_consent"));
+    }
+    if let Some(p) = consent.experiment
+        && (consent.delivery.enabled()
+            || !(1..=31 * reverie_core::DAY).contains(&p.retention_s)
+            || !(1..=50_000).contains(&p.max_polls)
+            || !(1..=50_000).contains(&p.review_every))
     {
         return Err(io::Error::other("invalid_consent"));
     }
@@ -442,6 +461,9 @@ impl Authority {
     }
     pub fn external(&self) -> Option<&External> {
         self.consent.external.as_ref()
+    }
+    pub fn experiment(&self) -> Option<Experiment> {
+        self.consent.experiment
     }
     pub fn cap(&self) -> f64 {
         self.consent.memory.signal_cap

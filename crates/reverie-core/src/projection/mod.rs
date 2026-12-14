@@ -3,6 +3,7 @@
 //! revisions, numeric evidence, run-local handles and fixed labels may leave it.
 
 mod card;
+pub mod experiment;
 pub mod history;
 mod markdown;
 mod matching;
@@ -37,7 +38,7 @@ pub struct Blocks {
     pub absolute_limit: Option<usize>,
 }
 
-#[derive(Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct Counts {
     pub files: usize,
     pub fragments: usize,

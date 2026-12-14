@@ -177,7 +177,7 @@ pub struct Scan<'a> {
     pub roots_changed: bool,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Activity {
     pub first_seen: usize,
     pub sampled: usize,
@@ -208,7 +208,7 @@ pub struct Summary {
 }
 
 /// Replay always uses the original channel, including for a mirrored item.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Trace {
     #[serde(skip)]
     pub id: u64,
@@ -328,11 +328,25 @@ impl History {
         elapsed: Option<u64>,
         frame: Option<&Frame>,
     ) -> Result<Cycle, Error> {
-        if self.clock.is_some_and(|last| clock.at < last.at) {
-            return Err(Error::InvalidHistory);
-        }
         if frame.is_some() && (scan.feeds.is_some() || scan.somatic.is_some()) {
             return Err(Error::InvalidLimits);
+        }
+        self.project(lexicon, &scan, clock, elapsed, None)?
+            .finish(lexicon, self, frame)
+    }
+
+    // Assign origins and suppress known copies once, before the experiment
+    // separates channels. Each view enforces its own trace limit afterwards.
+    pub(super) fn project<'a>(
+        &mut self,
+        lexicon: &Lexicon,
+        scan: &Scan<'a>,
+        clock: Clock,
+        elapsed: Option<u64>,
+        ram_control: Option<&mut History>,
+    ) -> Result<Projected<'a>, Error> {
+        if self.clock.is_some_and(|last| clock.at < last.at) {
+            return Err(Error::InvalidHistory);
         }
         if !scan.limits.valid()
             || scan.max_fragments == 0
@@ -347,8 +361,15 @@ impl History {
         let groups = markdown::extract(scan.notes, scan.max_fragments, &mut counts)?;
         let mut activity = Activity::default();
         let matcher = matching::Matcher::new(lexicon);
-        let mut external = self.project_feeds(&scan, clock, lexicon, &matcher, &mut counts)?;
+        let mut external = self.project_feeds(scan, clock, lexicon, &matcher, &mut counts)?;
         if let Some((policy, ratio)) = scan.somatic {
+            if let Some(control) = ram_control {
+                // The same sample and serial, but the no-feed view may have
+                // retained a longer series when articles displaced readings.
+                control.serial = self.serial;
+                control.clock = self.clock;
+                control.measure(lexicon, policy, ratio, clock, elapsed, scan.limits)?;
+            }
             activity.somatic =
                 Some(self.measure(lexicon, policy, ratio, clock, elapsed, scan.limits)?);
         } else {
@@ -413,7 +434,7 @@ impl History {
         }
         // Complete scans invalidate absent support immediately. Keep bounded
         // identity metadata for temporary deletion or a copy reappearing.
-        self.remember_absences(absent, &scan, clock.at, &mut activity);
+        self.remember_absences(absent, scan, clock.at, &mut activity);
         pending.sort_unstable();
         for (_, digest) in pending.into_iter().take(scan.limits.sample_size) {
             self.origins.get_mut(&digest).unwrap().sampled = true;
@@ -448,37 +469,19 @@ impl History {
                 }
             }
         }
-        if let Some((policy, _)) = scan.somatic {
-            for &sample in &self.samples {
-                traces.push(lexicon.physical_trace(policy, sample)?);
-            }
-        }
-        // Retain recent measurements, strongest first within a timestamp.
-        traces.sort_by(|a, b| {
-            b.at.cmp(&a.at)
-                .then(b.signal.total_cmp(&a.signal))
-                .then(a.id.cmp(&b.id))
-                .then(a.card.cmp(&b.card))
-        });
-        activity.pruned = traces.len().saturating_sub(scan.limits.max_traces);
-        traces.truncate(scan.limits.max_traces);
-        if !self.samples.is_empty() {
-            let retained = traces.iter().filter(|t| t.sample.is_some()).count();
-            self.samples.drain(..self.samples.len() - retained);
-        }
-        self.clock = Some(clock);
-        lexicon.replay(
-            traces,
+        Ok(Projected {
             clock,
-            scan.blocks,
-            Caps {
+            traces,
+            counts,
+            activity,
+            blocks: scan.blocks,
+            max_traces: scan.limits.max_traces,
+            caps: Caps {
                 memory: scan.signal_cap,
                 external: scan.feeds.map(|f| f.signal_cap),
                 somatic: scan.somatic.map(|(policy, _)| policy),
             },
-            (counts, activity),
-            frame,
-        )
+        })
     }
 
     fn remember_absences(
@@ -513,6 +516,55 @@ impl History {
                 self.suppress_unknown_until = self.suppress_unknown_until.max(entry.expires);
             }
         }
+    }
+}
+
+pub(super) struct Projected<'a> {
+    pub(super) clock: Clock,
+    pub(super) traces: Vec<Trace>,
+    pub(super) counts: Counts,
+    pub(super) activity: Activity,
+    pub(super) blocks: Blocks,
+    pub(super) max_traces: usize,
+    pub(super) caps: Caps<'a>,
+}
+
+impl Projected<'_> {
+    pub(super) fn finish(
+        self,
+        lexicon: &Lexicon,
+        history: &mut History,
+        frame: Option<&Frame>,
+    ) -> Result<Cycle, Error> {
+        let Self {
+            mut traces,
+            counts,
+            mut activity,
+            clock,
+            blocks,
+            max_traces,
+            caps,
+        } = self;
+        if let Some(policy) = caps.somatic {
+            for &sample in &history.samples {
+                traces.push(lexicon.physical_trace(policy, sample)?);
+            }
+        }
+        // Retain recent measurements, strongest first within a timestamp.
+        traces.sort_by(|a, b| {
+            b.at.cmp(&a.at)
+                .then(b.signal.total_cmp(&a.signal))
+                .then(a.id.cmp(&b.id))
+                .then(a.card.cmp(&b.card))
+        });
+        activity.pruned = traces.len().saturating_sub(max_traces);
+        traces.truncate(max_traces);
+        if !history.samples.is_empty() {
+            let retained = traces.iter().filter(|t| t.sample.is_some()).count();
+            history.samples.drain(..history.samples.len() - retained);
+        }
+        history.clock = Some(clock);
+        lexicon.replay(traces, clock, blocks, caps, (counts, activity), frame)
     }
 }
 

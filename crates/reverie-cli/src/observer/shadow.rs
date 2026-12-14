@@ -12,6 +12,9 @@ use super::{home, location, preview, store, wall};
 
 #[derive(Args)]
 pub(crate) struct Shadow {
+    /// Compare paired observation-only polls from an opted-in experiment.
+    #[arg(long, conflicts_with_all = ["issue", "wake", "window"])]
+    channels: bool,
     /// Review issue-level deduplication on coordinated polls and actual grants.
     #[arg(long, conflicts_with_all = ["wake", "window"])]
     issue: bool,
@@ -91,6 +94,9 @@ impl Shadow {
         let owner = home::authority(&location)?;
         if !self.issue && owner.delivery().enabled() {
             return Err(io::Error::other("observation_only_required"));
+        }
+        if self.channels {
+            return super::experiment::report(&location, &owner, wall()?, self.json);
         }
         let rows = store::shadow(&location, &owner, wall()?)?;
         let mut out = io::stdout().lock();

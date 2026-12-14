@@ -1,6 +1,8 @@
 //! One foreground observer. Writers are an explicit owner opt-in.
 pub(crate) mod delivery;
+mod experiment;
 mod shadow;
+pub(crate) use experiment::Review;
 mod somatic;
 mod store;
 pub(crate) use shadow::Shadow;
@@ -55,6 +57,7 @@ fn running(home: &Location) -> io::Result<bool> {
 
 fn poll(
     location: &Location,
+    session: &mut experiment::Session,
     read_clock: impl FnOnce() -> io::Result<Reading>,
     sample: impl FnOnce(reverie_core::projection::somatic::Metric) -> Option<f64>,
 ) -> io::Result<(Cycle, u64)> {
@@ -67,7 +70,7 @@ fn poll(
         .somatic()
         .filter(|policy| owner.cards.permits_metric(policy))
         .and_then(|policy| sample(policy.metric));
-    let cycle = store::observe(location, &owner, &notes, read_clock()?, ratio)?;
+    let cycle = store::observe(location, &owner, &notes, read_clock()?, ratio, session)?;
     Ok((cycle, owner.limits().interval_s))
 }
 
@@ -80,6 +83,7 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
     }
     let start = Instant::now();
     let mut previous = None;
+    let mut session = experiment::Session::default();
     loop {
         let mut tick = 0;
         let before = Instant::now();
@@ -87,6 +91,7 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
         let allocations = allocation_counter::measure(|| {
             result = Some(poll(
                 &location,
+                &mut session,
                 || {
                     tick = start.elapsed().as_secs();
                     Ok(Reading {

@@ -33,6 +33,8 @@ With one prompt scan, expect one proposed poll, one routine wake near a proposal
 - `proposed_polls` lists the wall times of all proposed polls. `proposals_near_wake` counts the subset near any routine time. Repeated polls of one unchanged issue can all qualify. This comparison measures timing and coverage. It cannot establish useful wakes, duplicate grants or misses.
 - The report uses retained observation-only scans tagged with the current consent and approval fingerprint. Older untagged scans, other settings and delivery scans are excluded. The [history bounds](OBSERVATION.md#owner-controls) still apply. Collect the report before changing policy. Clock corrections can distort wall-time comparisons.
 
+For a paired comparison with agent judgments, the [field experiment](EXPERIMENT.md) adds `reverie shadow --channels` and `reverie review`. Remove the experiment configuration before enabling delivery.
+
 Once delivery is enabled, [`reverie shadow --issue`](RECURRENCE.md#issue-shadow) reviews possible repeats in coordinated polls and committed grants. This separate report uses the handled history available at each decision. It leaves all choices and feedback with the original gate and consumer.
 
 ## Opt in to one workspace

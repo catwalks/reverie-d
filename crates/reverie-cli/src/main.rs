@@ -27,8 +27,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Compare poll timing or review issue-level deduplication in shadow.
+    /// Compare routine times, channels or issue-level deduplication in shadow.
     Shadow(observer::Shadow),
+    /// List sampled private questions or label one without training the gate.
+    Review(observer::Review),
     /// Run one approved interactive program under the identity lease.
     Wrap {
         #[arg(last=true, required=true, num_args=1.., value_name="COMMAND")]
@@ -358,6 +360,7 @@ fn main() -> ExitCode {
             Ok(code) => return code,
             Err(e) => ("wrap", Err(e)),
         },
+        Command::Review(options) => ("review", options.run()),
         Command::Shadow(options) => ("shadow", options.run()),
         Command::Codex { offer } => ("codex", observer::delivery::codex(offer)),
         Command::Fake(args) => ("fake", args.run()),

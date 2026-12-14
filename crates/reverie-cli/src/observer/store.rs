@@ -15,6 +15,7 @@ use reverie_core::projection::somatic::Sample;
 use reverie_core::projection::sources::{MAX_IDENTITIES, Occurrence};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
+use super::experiment::{self, Session};
 use super::shadow::IssueSample;
 use crate::files::Location;
 use crate::home::{self, Authority};
@@ -61,7 +62,7 @@ pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     match (id, version) {
-        (0x52565244, 1..=6) => Ok(()),
+        (0x52565244, 1..=8) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -168,9 +169,9 @@ pub(super) fn shadow(
 }
 
 // v1 / v2 are the original observer / coordinator. Adding feeds upgrades
-// each independently to v3 / v4. The direct stream adds v5 / v6.
+// each independently to v3 / v4. The direct stream adds v5 / v6 and experiments v7 / v8.
 pub(super) fn coordinated(db: &Connection) -> Result<bool> {
-    Ok(matches!(version(db)?, 2 | 4 | 6))
+    Ok(matches!(version(db)?, 2 | 4 | 6 | 8))
 }
 
 fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<()> {
@@ -207,13 +208,8 @@ fn load_sources(db: &Connection, history: &mut History, scope: &str) -> Result<(
 }
 
 fn save_sources(db: &Connection, owner: &Authority, history: &History) -> Result<()> {
-    let schema = version(db)?;
-    if schema < 3 {
-        if owner.external().is_none() && owner.somatic().is_none() {
-            return Ok(());
-        }
-        db.execute_batch(include_str!("sources.sql"))?;
-        db.pragma_update(None, "user_version", schema + 2)?;
+    if version(db)? < 3 {
+        return Ok(());
     }
     db.execute(
         "UPDATE meta SET feeds=?",
@@ -266,14 +262,9 @@ fn load_samples(db: &Connection, owner: &Authority, serial: u64) -> Result<Vec<S
     Ok(samples)
 }
 
-fn save_samples(db: &Connection, owner: &Authority, history: &History) -> Result<()> {
-    let schema = version(db)?;
-    if schema < 5 {
-        if owner.somatic().is_none() {
-            return Ok(());
-        }
-        db.execute_batch(include_str!("somatic.sql"))?;
-        db.pragma_update(None, "user_version", schema + 2)?;
+fn save_samples(db: &Connection, history: &History) -> Result<()> {
+    if version(db)? < 5 {
+        return Ok(());
     }
     db.execute("DELETE FROM somatic_readings", [])?;
     let mut insert = db.prepare("INSERT INTO somatic_readings VALUES(?,?,?,?,?)")?;
@@ -294,7 +285,7 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
         ],
     )?;
     save_sources(db, owner, history)?;
-    save_samples(db, owner, history)?;
+    save_samples(db, history)?;
     db.execute_batch("DELETE FROM origins; DELETE FROM evidence; DELETE FROM activations;")?;
     let mut insert = db.prepare("INSERT INTO origins VALUES(?,?,?,?,?,?)")?;
     for (digest, origin) in &history.origins {
@@ -361,6 +352,7 @@ pub(super) fn observe(
     notes: &[String],
     reading: Reading,
     ratio: Option<f64>,
+    session: &mut Session,
 ) -> Result<Cycle> {
     let path = location
         .database(true)
@@ -369,17 +361,71 @@ pub(super) fn observe(
     let mut db = open(&path, true)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     schema(&tx, true)?;
-    let cycle = scan(&tx, location, owner, notes, reading, None, ratio)?;
+    // Publish the extra in-memory series only after its poll commits.
+    let mut next = session.for_owner(owner);
+    let cycle = scan(
+        &tx,
+        location,
+        owner,
+        notes,
+        reading,
+        Mode::Observe {
+            ratio,
+            session: &mut next,
+        },
+    )?;
     record_decision(&tx, owner, &cycle, None)?;
     if coordinated(&tx)? {
         tx.execute("UPDATE coordinator SET frame=NULL", [])?;
     }
     tx.commit()?;
+    *session = next;
     Ok(cycle)
 }
 
 pub(super) fn version(db: &Connection) -> Result<u32> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+// Versions come in pairs, preserving the optional coordinator. All schema
+// changes, including clearing withdrawn experiment data, commit with the scan.
+fn prepare(db: &Connection, owner: &Authority) -> Result<()> {
+    let target = if owner.experiment().is_some() {
+        7
+    } else if owner.somatic().is_some() {
+        5
+    } else if owner.external().is_some() {
+        3
+    } else {
+        1
+    };
+    let mut current = version(db)?;
+    for (level, sql) in [
+        (3, include_str!("sources.sql")),
+        (5, include_str!("somatic.sql")),
+        (7, include_str!("experiment.sql")),
+    ] {
+        if current < level && level <= target {
+            db.execute_batch(sql)?;
+            current += 2;
+            db.pragma_update(None, "user_version", current)?;
+        }
+    }
+    if current >= 7 && owner.experiment().is_none() {
+        db.execute("DELETE FROM experiment_polls", [])?;
+    }
+    Ok(())
+}
+
+pub(super) enum Mode<'a> {
+    Observe {
+        ratio: Option<f64>,
+        session: &'a mut Session,
+    },
+    Coordinated {
+        clock: reverie_core::projection::history::Clock,
+        frame: &'a Frame,
+    },
 }
 
 pub(super) fn scan(
@@ -388,9 +434,9 @@ pub(super) fn scan(
     owner: &Authority,
     notes: &[String],
     reading: Reading,
-    delivery: Option<(reverie_core::projection::history::Clock, &Frame)>,
-    ratio: Option<f64>,
+    mode: Mode<'_>,
 ) -> Result<Cycle> {
+    prepare(tx, owner)?;
     let (salt, roots): (Fingerprint, String) =
         tx.query_row("SELECT salt,roots FROM meta", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -408,23 +454,44 @@ pub(super) fn scan(
     };
     let mut scan = owner.scan(notes, &salt, roots != owner.roots);
     scan.feeds = feeds.as_ref();
-    if let Some(policy) = owner.somatic() {
-        history.samples = load_samples(tx, owner, history.serial)?;
-        scan.somatic = Some((policy, ratio));
-    }
-    let mut cycle = match delivery {
-        Some((clock, frame)) => {
-            history.observe_at(&owner.cards, scan, clock, reading.elapsed, Some(frame))
-        }
-        None => history.observe(&owner.cards, scan, reading),
-    }
-    .map_err(|error| match error {
+    let project_error = |error| match error {
         Error::FragmentLimit => Failure("incomplete_scan (fragment_limit)"),
         _ => INVALID,
-    })?;
-    if delivery.is_some() {
-        cycle.mode = owner.mode();
-    }
+    };
+    let cycle = match mode {
+        Mode::Observe { ratio, session } => {
+            if let Some(policy) = owner.somatic() {
+                history.samples = load_samples(tx, owner, history.serial)?;
+                scan.somatic = Some((policy, ratio));
+            }
+            if let Some(policy) = owner.experiment() {
+                let sequence = experiment::reserve(tx, owner)?;
+                let review = sequence
+                    .is_multiple_of(policy.review_every)
+                    .then_some(sequence);
+                let (primary, poll) = session
+                    .series
+                    .observe(&mut history, &owner.cards, scan, reading, review)
+                    .map_err(project_error)?;
+                experiment::save(tx, sequence, policy, primary.summary.clock, &poll)?;
+                primary
+            } else {
+                history
+                    .observe(&owner.cards, scan, reading)
+                    .map_err(project_error)?
+            }
+        }
+        Mode::Coordinated { clock, frame } => {
+            if !owner.delivery().enabled() {
+                return Err(INVALID);
+            }
+            let mut coordinated = history
+                .observe_at(&owner.cards, scan, clock, reading.elapsed, Some(frame))
+                .map_err(project_error)?;
+            coordinated.mode = owner.mode();
+            coordinated
+        }
+    };
     // Reject a mixed snapshot if policy or approved revisions changed mid-scan.
     if home::authority(location)
         .map_err(|_| Failure("authority_changed"))?

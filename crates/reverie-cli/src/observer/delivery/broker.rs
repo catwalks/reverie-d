@@ -396,8 +396,7 @@ pub(super) fn transact(
             &owner,
             &notes,
             reading,
-            Some((clock, frame)),
-            None,
+            store::Mode::Coordinated { clock, frame },
         )?;
         tx.execute(
             "UPDATE coordinator SET frame=?",

@@ -32,7 +32,7 @@ The following results use the default horizon, seed 42, scenario and model versi
 - **84 s** — Earlier evidence has expired under the fixture's 60-second retention. Quiet hours cover 80 s and 82 s. Three direct readings of 0.95 at 80, 82 and 84 s satisfy the 0.90 threshold, four-second duration and three-second maximum gap. Only direct readings can qualify. With feeds alone, three headlines drive decay activation to 0.957, yet the routine candidate remains `external_only` and the emergency has no qualifying readings. With RAM enabled, emergency priority uses the separate budget.
 - **160 s** — Two fresh local notes support the backup pair. It scores 0.85 with decay and 0.72 with Kalman in all four versions. Only combined decay has already spent both routine slots. A [control test](../crates/reverie-core/src/simulation.rs) raises that limit to three. All earlier winners and activation states stay identical, and the final memory pair wins.
 
-The labels are synthetic. The extra wake at 8 s could be useful in a different setting. Keep simple decay as the baseline and the existing owner limits unchanged. [M7](ROADMAP.md) needs independent judgments of extra wakes and the later opportunities they displace.
+The labels are synthetic. The extra wake at 8 s could be useful in a different setting. Keep simple decay as the baseline and the existing owner limits unchanged. [M7a](EXPERIMENT.md) can collect judgments for proposed and suppressed targets on the same observation. Measuring the effects of real deliveries remains open.
 
 ## Observe all three channels locally
 

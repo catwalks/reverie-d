@@ -232,6 +232,7 @@ fn failed_poll_and_shared_pruning_cannot_complete_a_series() {
         }
         let result = poll(
             &h,
+            &mut experiment::Session::default(),
             || {
                 Ok(Reading {
                     wall: 106,
@@ -260,4 +261,159 @@ fn failed_poll_and_shared_pruning_cannot_complete_a_series() {
     );
     assert_eq!(after.candidates[0].origins.len(), 1);
     assert_eq!(reason(&after), Reason::InsufficientReadings);
+}
+
+const TRIAL: &str = r#"
+[experiment]
+retention_s = 86400
+max_polls = 20
+review_every = 1
+"#;
+
+fn paired(
+    h: &Location,
+    session: &mut experiment::Session,
+    wall: u64,
+    elapsed: Option<u64>,
+    ratio: Option<f64>,
+) -> reverie_core::projection::experiment::Poll {
+    use reverie_core::projection::experiment::{Arm, Poll};
+    let mut sampled = 0;
+    let (cycle, _) = poll(
+        h,
+        session,
+        || Ok(Reading { wall, elapsed }),
+        |_| {
+            sampled += 1;
+            ratio
+        },
+    )
+    .unwrap();
+    assert_eq!(sampled, 1);
+    let owner = home::authority(h).unwrap();
+    let (store::Snapshot::Observed(saved, _), _) = store::status(h, &owner, wall).unwrap() else {
+        panic!("missing primary")
+    };
+    assert_eq!(
+        serde_json::to_value(&cycle).unwrap(),
+        serde_json::to_value(saved).unwrap()
+    );
+    let db = Connection::open("state.db").unwrap();
+    let raw: String = db
+        .query_row(
+            "SELECT data FROM experiment_polls ORDER BY sequence DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    for secret in [
+        "somatic/ram",
+        "loops/cache",
+        "CANARY",
+        "ref_",
+        "memory pressure",
+    ] {
+        assert!(!raw.contains(secret));
+    }
+    let trial: Poll = serde_json::from_str(&raw).unwrap();
+    assert_eq!(trial.arms.len(), 4);
+    let actual = &trial.arms[&Arm::Combined];
+    assert_eq!(actual.decision, cycle.summary.decision);
+    assert_eq!(actual.emergency, cycle.summary.proposed_emergency);
+    assert!(
+        (actual.score.unwrap_or_default() - cycle.summary.proposed_score.unwrap_or_default()).abs()
+            < 1e-12
+    );
+    assert!(owner.cards.envelope(&cycle, 1).is_none());
+    trial
+}
+
+#[test]
+fn experiment_preserves_the_three_source_interaction() {
+    use reverie_core::projection::experiment::{Arm, Label, Report};
+    let Some((h, memory, ram)) = setup("experiment_preserves_the_three_source_interaction") else {
+        return;
+    };
+    let ram = ram
+        .replace("above = 0.75", "above = 0.30")
+        .replace("signal_cap = 0.15", "signal_cap = 1.0");
+    fs::write("consent.toml", memory + FEED + &ram + TRIAL).unwrap();
+    fs::write("notes/a.md", "- [ ] Inspect cache").unwrap();
+    publish("CANARY ram", &[100]);
+    let mut session = experiment::Session::default();
+    let mut report = Report::default();
+    let start = paired(&h, &mut session, 100, None, None);
+    assert!(start.arms.values().all(|f| f.winner.is_none()));
+    assert_eq!(start.questions.len(), 1);
+    report.include(100, &start).unwrap();
+    let mut next = paired(&h, &mut session, 102, Some(2), Some(0.4));
+    let winner = next.arms[&Arm::Combined].winner.as_ref().unwrap();
+    assert!(
+        next.arms
+            .iter()
+            .all(|(arm, f)| f.winner.is_some() == (*arm == Arm::Combined))
+    );
+    assert_eq!(next.questions.len(), 2);
+    let q = next
+        .questions
+        .iter_mut()
+        .find(|q| &q.target == winner)
+        .unwrap();
+    assert_eq!(q.cards.len(), 2);
+    q.label = Some(Label::Useful);
+    report.include(102, &next).unwrap();
+    assert_eq!(report.ram_samples, 1);
+    assert_eq!(report.ram_unavailable, 1);
+    assert_eq!(report.arms[&Arm::Combined].useful_proposed, 1);
+    assert_eq!(report.arms[&Arm::Combined].added, 1);
+    for arm in [Arm::MemoryOnly, Arm::MemoryFeed, Arm::MemoryRam] {
+        assert_eq!(report.arms[&arm].useful_missed, 1);
+    }
+}
+
+#[test]
+fn experiment_masks_before_pruning_and_never_reclassifies_a_copy() {
+    use reverie_core::projection::experiment::Arm;
+    let Some((h, memory, ram)) =
+        setup("experiment_masks_before_pruning_and_never_reclassifies_a_copy")
+    else {
+        return;
+    };
+    let policy = memory.replace("max_traces = 2048", "max_traces = 3") + FEED + &ram + TRIAL;
+    fs::write("consent.toml", &policy).unwrap();
+    let title = "CANARY memory pressure";
+    fs::write("notes/copy.md", format!("{title} [[somatic/ram]]")).unwrap();
+    publish(title, &[100, 102, 104]);
+    let mut session = experiment::Session::default();
+    for wall in [100, 102, 104] {
+        let c = paired(
+            &h,
+            &mut session,
+            wall,
+            (wall > 100).then_some(2),
+            Some(0.95),
+        );
+        assert_eq!(c.arms[&Arm::MemoryOnly].decision, Decision::NoEvidence);
+        assert_eq!(
+            c.arms[&Arm::MemoryFeed].decision,
+            Decision::Rejected(Reason::ExternalOnly)
+        );
+        assert_eq!(c.arms[&Arm::MemoryRam].emergency, wall == 104);
+        assert_eq!(c.arms[&Arm::MemoryRam].pruned, 0);
+        assert!(c.arms[&Arm::Combined].winner.is_none());
+        if wall == 104 {
+            assert!(c.arms[&Arm::Combined].pruned > 0);
+            assert_eq!(c.questions.iter().filter(|q| q.emergency).count(), 1);
+        }
+    }
+    let restart = paired(&h, &mut session, 106, None, Some(0.95));
+    assert!(!restart.arms[&Arm::MemoryRam].emergency);
+    paired(&h, &mut session, 108, Some(2), Some(0.95));
+    fs::write(
+        "consent.toml",
+        policy.replace("minimum = 0.9", "minimum = 0.92"),
+    )
+    .unwrap();
+    let revised = paired(&h, &mut session, 110, Some(2), Some(0.95));
+    assert!(!revised.arms[&Arm::MemoryRam].emergency);
 }

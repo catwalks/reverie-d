@@ -36,6 +36,10 @@ To test sustained physical measurements without sampling the host, run `cargo ru
 
 Run `cargo run --locked -- sim --scenario mixed --model both --seed 42` to compare memory alone, memory with feeds, memory with RAM and all three together. The [M6c results](docs/MIXED.md) show how an extra wake can use a slot needed later. The daemon can observe both optional sources together with separate permission for each. Delivery stays disabled.
 
+## Compare proposals privately
+
+An opt-in [field experiment](docs/EXPERIMENT.md) evaluates memory alone and each authorized channel combination during the same observation. Use `reverie review` to judge sampled opportunities, including ones the gate passed over. Use `reverie shadow --channels` to compare the results. Reviews never change eligibility or start an agent. [Try the offline example](docs/EXPERIMENT.md#try-it-offline) in a disposable home.
+
 ## Exercise local delivery
 
 The [M4 guide](docs/DELIVERY.md) walks through a grant, a feedback retry and recovery from an uncertain writer in a disposable home. The coordinator shares one writer slot across interactive, manual, subscriber, inbox and hook stand-ins. It never runs a real hook or sends a notification.

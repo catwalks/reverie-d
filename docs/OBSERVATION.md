@@ -28,6 +28,8 @@ The first status is `unobserved`. The first scan creates `state.db` and records 
 | `reverie daemon --json` | Write one JSON object per committed scan. Can be combined with `--once`. |
 | `reverie status` | Show the process lock, last committed evidence, candidates and earlier summaries without opening notes or creating state. |
 | [`reverie shadow`](HARNESS.md#compare-before-launching) | Compare retained observation-only decisions with optional routine wake times without launching or granting. |
+| [`reverie shadow --channels`](EXPERIMENT.md) | Compare authorized configurations on the same polls with explicit experiment consent. |
+| [`reverie review`](EXPERIMENT.md#instructions-for-the-reviewer) | List pending local review questions or submit a private judgment. |
 | [`reverie shadow --issue`](RECURRENCE.md#issue-shadow) | Review possible repeats in retained coordinated polls and spark grants. |
 | `reverie status --json` | Return `running`, `state`, `last` and `recent`. Earlier summaries appear newest first. |
 
@@ -80,7 +82,7 @@ Deletion removes support on the next scan. To avoid counting reappearing copies 
 
 The [recurrence experiment](RECURRENCE.md) shows why timing matters. After deletion, an absent scan at the original deadline can discard the record. If the next scan instead sees the fragment back, the expired record can still retire it in place. Under high churn, suppression can also hide an unrelated new fragment. A first-seen timestamp records what the observer can establish from its retained history.
 
-Pruning runs on successful scans. A stopped daemon leaves the last database on disk. To clear current evidence and private identities, set `roots = []`, remove any `[external]`, `[somatic]` and `[somatic.emergency]` tables and run one successful scan. Bounded, anonymous decision summaries expire independently. SQLite can retain allocated free pages.
+Pruning runs on successful scans. A stopped daemon leaves the last database on disk. To clear current evidence and private identities, set `roots = []`, remove any `[external]`, `[somatic]` and `[somatic.emergency]` tables and run one successful scan. Bounded, anonymous decision summaries expire independently. Remove any `[experiment]` table and complete a scan to clear [experiment records and judgments](EXPERIMENT.md#storage-and-withdrawal). SQLite can retain allocated free pages.
 
 ## Verification and cost
 

@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — local integration through M6c.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. Network acquisition and service installation remain planned.
+**Status — local integration through M7a.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. Network acquisition and service installation remain planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -308,6 +308,8 @@ M4 and M5 accept all five outcomes from fake writers or a supervised Codex sessi
 
 ### 5.3 Feedback and calibration
 
+[Observation reviews](EXPERIMENT.md) describe a hypothetical wake. They never count as delivery feedback, change thresholds or mark evidence handled.
+
 The M4 CLI reads the active consumer’s private grant context as JSON on stdin. A spark ID alone is insufficient. In this example the client supplies the context through a private pipe for spark 1.
 
 ```sh
@@ -338,6 +340,8 @@ Available offline
 - [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
 - [`reverie shadow`](HARNESS.md#compare-before-launching) compares retained observation-only polls with routine wake times.
+- [`reverie shadow --channels`](EXPERIMENT.md#interpret-the-report) compares configurations at the same polls under explicit experiment consent.
+- [`reverie review`](EXPERIMENT.md#instructions-for-the-reviewer) lists private questions and accepts judgments for that comparison.
 
 Available with [local delivery](DELIVERY.md#controls)
 
@@ -447,3 +451,4 @@ $REVERIE_HOME/
 6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently.
 7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
+9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. Participant recruitment and supervised trials remain open.

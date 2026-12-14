@@ -10,7 +10,7 @@ use reverie_core::projection::{
 };
 use rusqlite::Connection;
 
-use super::super::{poll, show, store};
+use super::super::{experiment, poll, show, store};
 use crate::{files::Location, home};
 
 const CONFIG: &str = r#"
@@ -69,9 +69,14 @@ fn isolated(test: &str) -> Option<(Location, String)> {
 }
 
 fn scan(h: &Location, wall: u64, elapsed: Option<u64>, value: Option<f64>) -> Cycle {
-    let c = poll(h, || Ok(Reading { wall, elapsed }), |_| value)
-        .unwrap()
-        .0;
+    let c = poll(
+        h,
+        &mut experiment::Session::default(),
+        || Ok(Reading { wall, elapsed }),
+        |_| value,
+    )
+    .unwrap()
+    .0;
     let authority = home::authority(h).unwrap();
     let (store::Snapshot::Observed(saved, _), _) = store::status(h, &authority, wall).unwrap()
     else {
@@ -92,6 +97,7 @@ fn reason(c: &Cycle) -> Reason {
 fn expect_no_read(h: &Location, wall: u64) -> Cycle {
     poll(
         h,
+        &mut experiment::Session::default(),
         || {
             Ok(Reading {
                 wall,

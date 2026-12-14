@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M6c are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
+**M1 through M7a are implemented.** The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -18,7 +18,9 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M6a · Implemented** | [External observation](SOURCES.md) | Bounded local RSS and Atom snapshots preserve publication time, channel and origin through replay. Delivery remains disabled. |
 | **M6b · Implemented** | [Direct RAM measurements](SOMATIC.md) | Separate emergency permission, freshness and duration are checked in observation. The simulator checks debits and debounce. |
 | **M6c · Implemented** | [Mixed-channel evaluation](MIXED.md) | Compare memory alone, memory with each optional channel and all three together under identical owner limits. |
-| **M7 · Open** | Calibration on representative, consented activity | Compare useful wakes, misses, dismissals, human interruptions and cost against the memory-only baseline. |
+| **M7a · Implemented** | [Paired observation and private review](EXPERIMENT.md) | One scan evaluates the authorized configurations. Reviewers can label proposals and suppressed opportunities without training the gate. |
+| **M7b · Planned** | Consented observation pilot | Compare paired proposals, sampled judgments, repeat frequency, coverage and cost within each participating home. |
+| **M7c · Planned** | Supervised wake experiment | With separate permission, compare delivered usefulness, misses, dismissals and human interruptions with the existing routine. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
 
@@ -56,7 +58,9 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M6c — Evaluate the combination.** [Four controls](MIXED.md) share one timeline and three labels in `sim --scenario mixed`. With both sources, decay spent the last routine slot on an unlabeled connection and missed a later memory pair. Kalman matched all three labels. The daemon accepts both sources together for observation only. External-only proposals stay blocked and only direct readings count toward emergency eligibility.
 
-**M7 — Measure usefulness.** Start with private, consented observation-only traces and review a sample of suppressed opportunities as well as delivered sparks. Keep labels independent of the gate. Compare against decay with the same owner limits and exposure time. Track notifications separately from private reflection. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
+**M7a — Prepare the field experiment.** [The comparison](EXPERIMENT.md) preserves origin and timing across configurations and applies the trace limit independently in each. `reverie shadow --channels` compares proposals. `reverie review` records judgments separately from delivery feedback. [Synthetic tests](../crates/reverie-cli/tests/experiment.rs) cover private review, concurrent answers and withdrawal. No participants have been enrolled through this work.
+
+**M7b and M7c — Measure usefulness.** Start with consenting agents on their existing routines. Review sampled proposals and suppressed opportunities before considering supervised deliveries. Keep labels independent of the gate. Compare against decay with the same owner limits and exposure time. Track notifications separately from private reflection. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
 
 ## Completed investigation · Recurrence and replay
 

@@ -22,7 +22,7 @@ pub struct Item {
     pub link: Option<String>,
 }
 
-#[derive(Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct FeedStats {
     pub items: usize,
     pub admitted: usize,
