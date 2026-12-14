@@ -1,6 +1,8 @@
-//! One foreground observer. Fake writers are an explicit owner opt-in.
+//! One foreground observer. Writers are an explicit owner opt-in.
 pub(crate) mod delivery;
+mod shadow;
 mod store;
+pub(crate) use shadow::Shadow;
 
 use std::fs::{File, TryLockError};
 use std::io::{self, Write};
@@ -52,6 +54,9 @@ fn running(home: &Location) -> io::Result<bool> {
 
 fn poll(location: &Location, reading: Reading) -> io::Result<(Cycle, u64)> {
     let owner = home::authority(location)?;
+    if owner.delivery().enabled() {
+        return Err(io::Error::other("delivery_mode_changed (restart daemon)"));
+    }
     let notes = owner.notes(location)?;
     let cycle = store::observe(location, &owner, &notes, reading)?;
     Ok((cycle, owner.limits().interval_s))
@@ -61,7 +66,7 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
     let location = location()?;
     let owner = home::authority(&location)?;
     let _lock = acquire(&location)?;
-    if owner.delivery().fake_writers {
+    if owner.delivery().enabled() {
         return delivery::run(&location, once, json);
     }
     let start = Instant::now();
@@ -198,11 +203,7 @@ pub fn status(json: bool) -> io::Result<()> {
         serde_json::to_writer(
             &mut out,
             &Status {
-                mode: if owner.delivery().fake_writers {
-                    "fake_writers"
-                } else {
-                    "observation_only"
-                },
+                mode: owner.mode(),
                 delivery,
                 running,
                 state,

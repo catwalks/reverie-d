@@ -17,7 +17,7 @@ use reverie_core::{Model, Run, SCENARIOS, run};
 #[command(
     name = "reverie",
     version,
-    about = "Simulate, preview and observe local memory without launching an agent"
+    about = "Evaluate local memory and coordinate opt-in writers"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -26,6 +26,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Compare observation-only polls with optional routine wake times.
+    Shadow(observer::Shadow),
+    /// Run one approved interactive program under the identity lease.
+    Wrap {
+        #[arg(last=true, required=true, num_args=1.., value_name="COMMAND")]
+        command: Vec<std::ffi::OsString>,
+    },
+    /// Claim at most one offer and supervise a Codex CLI spark.
+    Codex {
+        /// Require this exact offer ID instead of discovering the current offer.
+        #[arg(long)]
+        offer: Option<u64>,
+    },
     /// Exercise a local fake writer or inspect the current offer.
     Fake(observer::delivery::Fake),
     /// Submit an outcome for a stopped spark. Read private context JSON from stdin.
@@ -39,7 +52,7 @@ enum Command {
     },
     /// Clear the coordinator pause and begin resume grace.
     Resume,
-    /// Observe in the foreground. Serve fake clients only with owner opt-in.
+    /// Observe in the foreground. Serve writers only with owner opt-in.
     Daemon {
         /// Commit one observation and exit.
         #[arg(long)]
@@ -325,6 +338,12 @@ fn simulate(options: Options) -> Result<(), io::Error> {
 
 fn main() -> ExitCode {
     let (name, result) = match Cli::parse().command {
+        Command::Wrap { command } => match observer::delivery::wrap(command) {
+            Ok(code) => return code,
+            Err(e) => ("wrap", Err(e)),
+        },
+        Command::Shadow(options) => ("shadow", options.run()),
+        Command::Codex { offer } => ("codex", observer::delivery::codex(offer)),
         Command::Fake(args) => ("fake", args.run()),
         Command::Feedback(args) => ("feedback", args.run()),
         Command::Reconcile(args) => ("reconcile", args.run()),

@@ -234,6 +234,26 @@ impl Location {
         Self::walk(&std::env::current_dir()?.join(path), None, create)
     }
 
+    pub fn workspace(&self, path: &Path) -> io::Result<PathBuf> {
+        let workspace = Self::walk(path, None, false)?;
+        if workspace.ancestors.contains(&self.id())
+            || self.ancestors.contains(&workspace.id())
+            || Self::home(false)?.id() != self.id()
+        {
+            return Err(unsafe_path());
+        }
+        Ok(workspace.path)
+    }
+
+    pub fn scratch(&self) -> io::Result<tempfile::TempDir> {
+        if Self::home(false)?.id() != self.id() {
+            return Err(unsafe_path());
+        }
+        tempfile::Builder::new()
+            .prefix(".codex-")
+            .tempdir_in(&self.path)
+    }
+
     pub fn roots(&self, paths: &[PathBuf]) -> io::Result<Vec<Dir>> {
         let mut roots: Vec<Location> = Vec::new();
         for path in paths {

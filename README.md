@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot, observe authorized notes over time and coordinate local fake writers. Delivery is off by default. No command launches an agent.
+Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can simulate eight synthetic scenarios, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
 
 ## Try a read-only preview
 
@@ -41,6 +41,12 @@ cargo test --locked -p reverie-cli --test delivery
 cargo test --locked -p reverie-cli --bin reverie observer::delivery
 ```
 
+## Try a supervised identity
+
+The [M5 guide](docs/HARNESS.md) starts with a disposable workspace. Use `reverie shadow` to compare observation-only proposals with routine wake times. With owner approval, `reverie wrap -- codex` holds the interactive lease and `reverie codex` competes for that same slot to handle at most one spark. The daemon never starts a session automatically. Codex can use a model provider and incur charges.
+
+Run `cargo test --locked -p reverie-cli --test harness` to exercise the integration offline with a local stand-in.
+
 ## Try the simulator
 
 From the repository root with stable Rust and Cargo installed, run the worked example and then the full comparison.
@@ -51,7 +57,7 @@ cargo run --locked --release -- sim --model both --seed 42 --json > target/compa
 cargo test --locked --workspace
 ```
 
-Cargo fetches build dependencies on the first build. The built executable runs offline. The JSON contains deterministic decisions and metrics. Timing and peak heap measurements go to standard error.
+Cargo fetches build dependencies on the first build. The simulator runs offline. The JSON contains deterministic decisions and metrics. Timing and peak heap measurements go to standard error.
 
 See the [simulation guide and results](docs/SIMULATION.md) · [仿真说明与结果](docs/zh/SIMULATION.zh-CN.md).
 

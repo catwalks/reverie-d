@@ -20,14 +20,14 @@ directories = "6"
 toml = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "fallible_uint"] }
 interprocess = "2.4"
+tempfile = "3"
 getrandom = "0.4"
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 
 [target.'cfg(windows)'.dependencies]
 widestring = "1"
+process-wrap = { version = "11.1", default-features = false, features = ["std", "job-object", "kill-on-drop"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-[dev-dependencies]
-tempfile = "3"
+nix = { version = "0.32", features = ["process", "signal", "term"] }

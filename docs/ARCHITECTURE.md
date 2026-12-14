@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — local fake writers through M4.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. Real agent integration, other channels and service installation are planned.
+**Status — supervised local integration through M5.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. Other channels and service installation remain planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -206,7 +206,7 @@ Relax the threshold toward its baseline over time so a quiet system can recover 
 
 ## Layer 4 — Presence, claims and crash recovery
 
-M4 implements the [local protocol](DELIVERY.md) with fake writers. The subscriber checks for one offer at a time. Interactive, manual and hook clients simulate their roles. The wrapped harness, executable hook and child supervision below are design targets for M5.
+M4 implements the [local protocol](DELIVERY.md) with fake writers. The subscriber checks for one offer at a time. Interactive, manual and hook clients simulate their roles. M5 adds [interactive wrapping and a supervised one-spark Codex client](HARNESS.md). An automatic executable hook remains a design proposal.
 
 ### 4.1 One local coordinator
 
@@ -274,7 +274,7 @@ The [M4 envelope](../crates/reverie-core/src/projection/mod.rs) uses a numeric s
 
 Subscribers and CLI clients use NDJSON over a user-restricted Unix socket or Windows named pipe. An inbox file is a discoverable proposal. Pull consumers must claim it through the daemon. A subscription conveys no authority.
 
-Fallback to the owner’s explicit `argv` hook is allowed only while unclaimed. The daemon must win the same transaction for the hook before spawning it. Supply the envelope on stdin, with a private grant context for renewal and feedback. Bound execution by timeout and supervise the child process tree. Never invoke an implicit shell.
+A future fallback to the owner’s explicit `argv` hook would be allowed only while unclaimed. The daemon must win the same transaction for the hook before spawning it. Supply the envelope on stdin, with a private grant context for renewal and feedback. Bound execution by timeout and supervise the child process tree. Never invoke an implicit shell.
 
 ### 4.4 Persistence and failure handling
 
@@ -288,7 +288,7 @@ Stop writing before submitting terminal feedback. If a consumer may still be wri
 
 ## Layer 5 — Agent judgment and feedback
 
-M4 accepts all five outcomes from fake writers. Its optional outbox records a local event with no message body. The actions, authoring, notes and pushes in §§5.1–5.2 describe future harness behavior.
+M4 and M5 accept all five outcomes from fake writers or a supervised Codex session. The optional outbox records a local event with no message body. See the [implemented adapter](HARNESS.md) for current limits. Reference resolution, card proposals, authored outbox notes and pushes in the next two sections are future work.
 
 ### 5.1 Wake cycle
 
@@ -297,10 +297,10 @@ M4 accepts all five outcomes from fake writers. Its optional outbox records a lo
 3. The agent or human may propose a new card or promote a learned association. Apply the approval rules in §1.2. On reload retain unaffected state by stable card ID, invalidate pending work tied to old versions and drop dangling edges.
 4. Finish any identity commit and stop all writing before submitting feedback. The daemon uses the accepted grant to determine the affected cards. External actions and local feedback are separate commits.
 
-### 5.2 Restrained `reach_out` Outbox Convention
+### 5.2 Proposed `reach_out` outbox extensions
 `Reverie-d` core never bundles third-party IM, email, or notification SDKs:
-- **Default ("Leave a Note on the Desk")**: `reach_out` writes a dated note to `$REVERIE_HOME/outbox/` (surfaced gently the next time the human opens a terminal via `reverie wrap` or checks the outbox).
-- **Opt-In Active Push**: Only if the machine owner explicitly configures a `reach_out_hook` executable in `consent.toml` (e.g., desktop notify, email, Telegram/Matrix bridge) does `reach_out` trigger an active push.
+- A future outbox could hold dated notes for the next interactive session.
+- An active push would require an additional owner-approved hook. M5 supports only the optional local event.
 
 <a id="feedback"></a>
 
@@ -312,7 +312,7 @@ The M4 CLI reads the active consumer’s private grant context as JSON on stdin.
 reverie feedback 1 --outcome dismiss
 ```
 
-The first simulation uses only the habituation and threshold columns plus issue-specific snoozing. M4 also exercises configurable cooldowns with fake writers. All numeric choices are provisional. The remaining columns describe later experiments. A proposed `--created` flag would report an authored contribution. `no_feedback` is a daemon result, never an agent choice.
+The first simulation uses only the habituation and threshold columns plus issue-specific snoozing. Both delivery modes also apply configurable cooldowns. All numeric choices are provisional. The remaining columns describe later experiments. A proposed `--created` flag would report an authored contribution. `no_feedback` is a daemon result, never an agent choice.
 
 | Outcome | `restlessness` | `satiety` | `generativity` | Cluster `habituation` | Threshold $\theta$ | Implicit Hebbian $w^{\text{hebb}}$ | Cooldown |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -335,20 +335,25 @@ Available offline
 - [`reverie daemon [--once] [--json]`](OBSERVATION.md) observes approved local memory and commits a bounded SQLite snapshot.
 - [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
+- [`reverie shadow`](HARNESS.md#compare-before-launching) compares retained observation-only polls with routine wake times.
 
-Available with [M4 fake writers](DELIVERY.md#controls)
+Available with [local delivery](DELIVERY.md#controls)
 
-- `reverie fake` exercises offer discovery, claims, renewal and completion.
+- `reverie fake` exercises offer discovery, claims, renewal and completion in fake mode.
 - `reverie pause [SECONDS]` and `reverie resume` control new sparks.
 - `reverie status --json` also reports the current lease, budget, gate state and pending export work.
 - `reverie feedback` accepts a private grant context. `reverie reconcile` resolves an uncertain generation after verification.
+
+Available with [owner-approved launches](HARNESS.md)
+
+- `reverie wrap -- <cmd>` coordinates interactive presence.
+- `reverie codex [--offer ID]` claims at most one spark and supervises the process through feedback.
 
 Planned runtime commands
 
 - `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
 - Future status fields include endocrine state and optional learned edges.
 - `reverie ref show <ref_id>` would resolve a permitted, unexpired reference during sandboxed exploration.
-- `reverie wrap -- <cmd>` coordinates interactive presence.
 
 ---
 
@@ -435,4 +440,4 @@ $REVERIE_HOME/
 2. **[Projection and policy](PROJECTION.md) — implemented for one snapshot.** Validate consent, pin card revisions and check that private markers stay out of reports.
 3. **[Observation over time](OBSERVATION.md) — implemented.** Preserve origin, source age and revocation through replay and restarts.
 4. **[Local delivery](DELIVERY.md) — implemented with fake writers.** Exercise the [claim and recovery tests](#delivery) before connecting a real identity.
-5. **Runtime integration.** Verify packaging, real resource use, cooperating clients and opt-in adapters on each target. Evaluate additional models only against measured baselines.
+5. **[Supervised integration](HARNESS.md) — implemented for Codex CLI.** Verify packaging, real resource use and native process supervision on each target. Evaluate additional models only against measured baselines.

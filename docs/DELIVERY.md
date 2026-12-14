@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Claim protocol](ARCHITECTURE.md#delivery)
 
-**M4 is opt-in.** The daemon coordinates cooperating clients of one local identity. The fake clients simulate work, renew their leases and report outcomes. No command runs a harness, starts a hook executable, changes an identity or sends a message. Use a disposable home. The default daemon still runs in observation-only mode.
+**M4 is opt-in.** The daemon coordinates cooperating clients of one local identity. The fake clients simulate work, renew their leases and report outcomes. The fake commands never start a harness or send a message. The [supervised Codex integration](HARNESS.md) uses the same coordinator with a separate, mutually exclusive owner configuration. Use a disposable home. The default daemon still runs in observation-only mode.
 
 ## Try a grant and a retry
 

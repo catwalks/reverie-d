@@ -13,6 +13,11 @@ use crate::{Candidate, DAY, Outcome, PARAMETERS, Reason};
 #[serde(default, deny_unknown_fields)]
 pub struct Policy {
     pub fake_writers: bool,
+    // Derived by the adapter from a separate owner-approved launch configuration.
+    #[serde(skip)]
+    pub wrap: bool,
+    #[serde(skip)]
+    pub codex: bool,
     pub time_zone: String,
     pub queue_s: u64,
     pub offer_s: u64,
@@ -26,6 +31,8 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             fake_writers: false,
+            wrap: false,
+            codex: false,
             time_zone: "UTC".into(),
             queue_s: 300,
             offer_s: 60,
@@ -38,8 +45,21 @@ impl Default for Policy {
 }
 
 impl Policy {
+    pub fn enabled(&self) -> bool {
+        self.fake_writers || self.wrap || self.codex
+    }
+
+    pub fn permits(&self, writer: Writer) -> bool {
+        match writer {
+            Writer::Wrapped => self.wrap,
+            Writer::Codex => self.codex,
+            _ => self.fake_writers,
+        }
+    }
+
     pub fn valid(&self) -> bool {
-        (1..=DAY).contains(&self.queue_s)
+        !(self.fake_writers && (self.wrap || self.codex))
+            && (1..=DAY).contains(&self.queue_s)
             && (1..=self.queue_s).contains(&self.offer_s)
             && (1..=DAY).contains(&self.lease_s)
             && self.hook_delay_s < self.offer_s
@@ -55,11 +75,16 @@ pub enum Writer {
     Subscriber,
     Inbox,
     Hook,
+    Wrapped,
+    Codex,
 }
 
 impl Writer {
     pub fn spark(self) -> bool {
-        matches!(self, Self::Subscriber | Self::Inbox | Self::Hook)
+        matches!(
+            self,
+            Self::Subscriber | Self::Inbox | Self::Hook | Self::Codex
+        )
     }
 }
 
@@ -353,7 +378,7 @@ impl Coordinator {
         self.cancel();
         if let Some(target) = target
             && self.active.is_none()
-            && policy.fake_writers
+            && (policy.fake_writers || policy.codex)
         {
             self.serial += 1;
             self.pending = Some(Pending {
@@ -402,7 +427,7 @@ impl Coordinator {
         policy: &Policy,
     ) -> Result<(), Denial> {
         self.available()?;
-        if !policy.fake_writers || !writer.spark() {
+        if !policy.permits(writer) || !writer.spark() {
             return Err(Denial::Disabled);
         }
         let pending = self.pending.as_ref().ok_or(Denial::StaleOffer)?;
@@ -434,7 +459,7 @@ impl Coordinator {
         policy: &Policy,
     ) -> Result<(), Denial> {
         self.available()?;
-        if !policy.fake_writers || writer.spark() {
+        if !policy.permits(writer) || writer.spark() {
             return Err(Denial::Disabled);
         }
         self.cancel();

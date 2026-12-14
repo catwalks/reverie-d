@@ -3,6 +3,7 @@
 mod broker;
 mod client;
 mod export;
+mod harness;
 mod ipc;
 mod protocol;
 #[cfg(test)]
@@ -18,6 +19,7 @@ use crate::files::Location;
 use broker::{Action, Commit};
 pub(crate) use broker::{View, view};
 pub(crate) use client::{Fake, Feedback, Reconcile, pause, resume};
+pub(crate) use harness::{codex, wrap};
 use protocol::{Reply, Request};
 
 struct Server<'a> {

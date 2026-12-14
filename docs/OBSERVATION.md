@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md) · [Projection](PROJECTION.md) · [Simulation](SIMULATION.md) · [Architecture](ARCHITECTURE.md)
 
-**Observation only is the default.** This guide describes the M3 behavior with [M4 fake writers](DELIVERY.md) disabled. The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
+**Observation only is the default.** This guide describes the M3 behavior with [fake writers](DELIVERY.md) disabled and no [harness](HARNESS.md) configured. The daemon measures the evidence and decisions that the decay gate produces over time. A proposal stays local. There is no claim, grant, budget charge, agent launch, feedback, notification or delivery queue.
 
 ## Try it
 
@@ -25,6 +25,7 @@ The first status is `unobserved`. The first scan creates `state.db` and records 
 | `reverie daemon --once` | Commit one scan and exit. Each invocation starts a new process and enters startup grace. |
 | `reverie daemon --json` | Write one JSON object per committed scan. Can be combined with `--once`. |
 | `reverie status` | Show the process lock, last committed evidence, candidates and earlier summaries without opening notes or creating state. |
+| [`reverie shadow`](HARNESS.md#compare-before-launching) | Compare retained observation-only decisions with optional routine wake times without launching or granting. |
 | `reverie status --json` | Return `running`, `state`, `last` and `recent`. Earlier summaries appear newest first. |
 
 With default settings, the first scan of the example scores the pair at 0.85 and reports `resume_grace`. Leave the foreground daemon running. After roughly 60 seconds, the next poll evaluates the same evidence at about 0.843. The pair clears 0.70. Mark the task complete and wait one more poll. The remaining singleton falls below threshold. To test the scores immediately with separate `--once` commands, set `grace_s = 0` in the disposable home.
@@ -49,7 +50,7 @@ All values are integers. The interval is 1–86,400 seconds. Grace is 0–86,400
 - **`sample_size`** limits newly admitted origins per poll. Pending origins are considered oldest first, with stable normalized order for simultaneous arrivals. The first scan that saw a fragment sets its age, even if its first match is delayed. Previously admitted origins are revalidated each poll.
 - **`max_traces`** bounds retained origin–card measurements. Newer measurements take priority, then stronger signals, lower origin numbers and card ID. When space becomes available a still-present fragment can contribute again at its original age.
 - **`retention_s`** sets an exclusive evidence deadline from first sight. Tightening the window shortens existing deadlines. Increasing it never extends an existing deadline. Expired evidence contributes nothing.
-- **`max_decisions`** counts the latest decision and prior summaries together. Each commit also removes summaries older than the retention window. Earlier summaries contain time, counters, rejection reasons and optional proposed score. They contain no card or origin IDs.
+- **`max_decisions`** counts the latest decision and prior summaries together. Each commit also removes summaries older than the retention window. Earlier summaries contain time, counters, rejection reasons and optional proposed score. The database also tags new observation-only summaries with a private configuration fingerprint for comparison. They contain no card or origin IDs.
 
 ## Evidence and time
 

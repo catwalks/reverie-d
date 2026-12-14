@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::time::SystemTime;
 
 use reverie_core::projection::revision;
@@ -143,5 +144,77 @@ impl Home {
         h.write("notes/b.md", RESUME);
         h.roots(r#"["notes"]"#);
         h
+    }
+}
+
+pub struct Running(pub Child);
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        self.0.wait().unwrap();
+    }
+}
+
+impl Home {
+    pub fn actors() -> Self {
+        let h = Home::pair();
+        h.write(
+            "notes/b.md",
+            &format!("{RESUME} CANARY https://example.invalid/private"),
+        );
+        h.enable();
+        h
+    }
+
+    pub fn enable(&self) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(self.0.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        self.write(
+            POLICY,
+            &self
+                .read(POLICY)
+                .replace("grace_s = 30", "grace_s = 0")
+                .replace("fake_writers = false", "fake_writers = true")
+                .replace("hook_delay_s = 10", "hook_delay_s = 0")
+                .replace("cooldown_s = 300", "cooldown_s = 0"),
+        );
+    }
+
+    pub fn command(&self) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_reverie"));
+        c.env("REVERIE_HOME", self.0.path());
+        c
+    }
+
+    pub fn start(&self, args: &[&str]) -> Running {
+        let mut running = Running(
+            self.command()
+                .args(args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut first = String::new();
+        BufReader::new(running.0.stdout.as_mut().unwrap())
+            .read_line(&mut first)
+            .unwrap();
+        assert!(
+            !first.contains(MARKER) && !first.contains("lease_id") && !first.is_empty(),
+            "{first}"
+        );
+        running
+    }
+
+    pub fn daemon(&self) -> Running {
+        self.start(&["daemon", "--json"])
+    }
+    pub fn delivery(&self) -> Value {
+        let s = self.ok(&["status", "--json"]);
+        assert!(!s.contains("lease_id") && !s.contains("card_text") && !s.contains("proof_hash"));
+        serde_json::from_str::<Value>(&s).unwrap()["delivery"].clone()
     }
 }

@@ -117,6 +117,39 @@ pub(super) fn load(db: &Connection) -> Result<History> {
     })
 }
 
+// The optional tag distinguishes comparable, observation-only polls from
+// older, mixed or coordinated history. It is never part of status output.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Recorded<T> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    observation_scope: Option<String>,
+    #[serde(flatten)]
+    summary: T,
+}
+
+pub(super) fn shadow(location: &Location, owner: &Authority, now: u64) -> Result<Vec<Summary>> {
+    let Some(path) = location.database(false).map_err(|_| INVALID)? else {
+        return Ok(vec![]);
+    };
+    let db = open(&path, false)?;
+    if db.query_row("PRAGMA page_count", [], |r| r.get::<_, i64>(0))? == 0 {
+        return Ok(vec![]);
+    }
+    schema(&db, false)?;
+    let limits = owner.limits();
+    let mut stmt = db.prepare("SELECT summary FROM decisions ORDER BY sequence DESC LIMIT ?")?;
+    let mut recent = vec![];
+    for row in stmt.query_map([limits.max_decisions], |r| r.get::<_, String>(0))? {
+        let record: Recorded<Summary> = serde_json::from_str(&row?)?;
+        if record.observation_scope.as_ref() == Some(&owner.scope)
+            && record.summary.clock.at.saturating_add(limits.retention_s) > now
+        {
+            recent.push(record.summary);
+        }
+    }
+    Ok(recent)
+}
+
 fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) -> Result<()> {
     let limits = owner.limits();
     let now = cycle.summary.clock.at;
@@ -151,7 +184,13 @@ fn save(db: &Connection, owner: &Authority, history: &History, cycle: &Cycle) ->
     }
     db.execute(
         "INSERT INTO decisions(at,summary) VALUES(?,?)",
-        params![now, serde_json::to_string(&cycle.summary)?],
+        params![
+            now,
+            serde_json::to_string(&Recorded {
+                observation_scope: (cycle.mode == "observation_only").then(|| owner.scope.clone()),
+                summary: &cycle.summary,
+            })?
+        ],
     )?;
     db.execute(
         "DELETE FROM decisions WHERE at <= ? OR sequence IN
@@ -200,7 +239,7 @@ pub(super) fn scan(
         })?;
     let mut history = load(tx)?;
     let scan = owner.scan(notes, &salt, roots != owner.roots);
-    let cycle = match delivery {
+    let mut cycle = match delivery {
         Some((clock, frame)) => history.observe_at(&owner.cards, scan, clock, Some(frame)),
         None => history.observe(&owner.cards, scan, reading),
     }
@@ -208,6 +247,9 @@ pub(super) fn scan(
         Error::FragmentLimit => Failure("incomplete_scan (fragment_limit)"),
         _ => INVALID,
     })?;
+    if delivery.is_some() {
+        cycle.mode = owner.mode();
+    }
     // Reject a mixed snapshot if policy or approved revisions changed mid-scan.
     if home::authority(location)
         .map_err(|_| Failure("authority_changed"))?
@@ -287,7 +329,7 @@ pub(super) fn status(
     } else {
         None
     };
-    let current = owner
+    let mut current = owner
         .cards
         .replay(
             traces,
@@ -298,6 +340,9 @@ pub(super) fn status(
             frame.as_ref(),
         )
         .map_err(|_| INVALID)?;
+    if frame.is_some() {
+        current.mode = owner.mode();
+    }
     let mut stmt = tx.prepare("SELECT card,activation FROM activations")?;
     let saved = stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

@@ -25,9 +25,11 @@ pub(crate) enum Request {
     Offer,
     Acquire {
         writer: Writer,
+        scope: Option<String>,
     },
     Claim {
         writer: Writer,
+        scope: Option<String>,
         offer_id: u64,
     },
     Renew {

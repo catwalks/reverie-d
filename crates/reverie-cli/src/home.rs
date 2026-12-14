@@ -26,7 +26,7 @@ max_total_bytes = 1048576
 max_fragments = 2048
 signal_cap = 0.80
 
-# Owner blocks shared by previews, observations and fake spark claims.
+# Owner blocks shared by previews, observations and spark claims.
 [gate]
 paused = false
 quiet = false
@@ -42,7 +42,7 @@ max_traces = 2048
 max_decisions = 128
 grace_s = 30
 
-# M4 is opt-in. Only local fake writers are supported.
+# Delivery is off by default. Use fake writers or an explicit [harness] section.
 [delivery]
 fake_writers = false
 time_zone = "UTC"
@@ -52,6 +52,13 @@ lease_s = 30
 hook_delay_s = 10
 cooldown_s = 300
 outbox = false
+
+# [harness]
+# workspace = "/absolute/path/to/disposable-identity"
+# interactive = "/absolute/path/to/codex"
+# codex = "/absolute/path/to/codex"
+# timeout_s = 300
+# workspace_write = false
 "#;
 
 const BASAL: [(&str, &str); 9] = [
@@ -86,6 +93,50 @@ struct Consent {
     observation: Limits,
     #[serde(default, skip_serializing_if = "default_delivery")]
     delivery: delivery::Policy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harness: Option<Harness>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Harness {
+    pub workspace: PathBuf,
+    pub interactive: Option<PathBuf>,
+    pub codex: Option<PathBuf>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    #[serde(default = "timeout")]
+    pub timeout_s: u64,
+    #[serde(default)]
+    pub workspace_write: bool,
+}
+
+fn timeout() -> u64 {
+    300
+}
+
+impl Harness {
+    fn valid(&self) -> bool {
+        self.workspace.is_absolute()
+            && (self.interactive.is_some() || self.codex.is_some())
+            && self
+                .interactive
+                .iter()
+                .chain(&self.codex)
+                .all(|p| p.is_absolute() && p.file_name().is_some())
+            && (1..=86400).contains(&self.timeout_s)
+            && self.model.as_ref().is_none_or(|s| {
+                !s.is_empty()
+                    && s.len() <= 128
+                    && !s.starts_with('-')
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            })
+            && matches!(
+                self.effort.as_deref(),
+                None | Some("minimal" | "low" | "medium" | "high" | "xhigh")
+            )
+    }
 }
 
 // Preserve the scope fingerprint of M3 homes with default settings.
@@ -156,6 +207,13 @@ fn config<T: serde::de::DeserializeOwned>(
 
 fn policy(home: &Dir) -> io::Result<Consent> {
     let mut consent: Consent = config(home, "consent.toml", "invalid_consent")?;
+    if let Some(harness) = &consent.harness {
+        if !harness.valid() {
+            return Err(io::Error::other("invalid_consent"));
+        }
+        consent.delivery.wrap = harness.interactive.is_some();
+        consent.delivery.codex = harness.codex.is_some();
+    }
     let m = &consent.memory;
     if consent.version != 1
         || !consent.observation.valid()
@@ -334,6 +392,23 @@ pub fn authority(location: &Location) -> io::Result<Authority> {
 }
 
 impl Authority {
+    pub fn mode(&self) -> &'static str {
+        if self.consent.harness.is_some() {
+            "harness"
+        } else if self.delivery().fake_writers {
+            "fake_writers"
+        } else {
+            "observation_only"
+        }
+    }
+
+    pub fn harness(&self) -> io::Result<&Harness> {
+        self.consent
+            .harness
+            .as_ref()
+            .ok_or_else(|| io::Error::other("harness_disabled"))
+    }
+
     pub fn delivery(&self) -> &delivery::Policy {
         &self.consent.delivery
     }

@@ -14,8 +14,8 @@ use crate::{
     observer, preview,
 };
 
-fn call(home: &Location, req: &Request) -> io::Result<Reply> {
-    let unavailable = || io::Error::other("coordinator_unavailable");
+pub(super) fn call(home: &Location, req: &Request) -> io::Result<Reply> {
+    let unavailable = || io::Error::new(io::ErrorKind::NotConnected, "coordinator_unavailable");
     if !observer::running(home)? {
         return Err(unavailable());
     }
@@ -25,7 +25,7 @@ fn call(home: &Location, req: &Request) -> io::Result<Reply> {
     }
 }
 
-fn print(value: &impl serde::Serialize) -> io::Result<()> {
+pub(super) fn print(value: &impl serde::Serialize) -> io::Result<()> {
     let mut out = io::stdout().lock();
     serde_json::to_writer(&mut out, value)?;
     writeln!(out)?;
@@ -47,8 +47,9 @@ pub(crate) fn resume() -> io::Result<()> {
     submit(&observer::location()?, &Request::Resume)
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Outcome {
+#[derive(Clone, Copy, ValueEnum, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Outcome {
     Reflect,
     Explore,
     #[value(name = "reach_out", alias = "reach-out")]
@@ -57,7 +58,7 @@ enum Outcome {
     Defer,
 }
 
-fn outcome(value: Option<Outcome>, snooze: Option<u64>) -> io::Result<Completion> {
+pub(super) fn outcome(value: Option<Outcome>, snooze: Option<u64>) -> io::Result<Completion> {
     Ok(match (value, snooze) {
         (Some(Outcome::Reflect), None) => Completion::Reflect,
         (Some(Outcome::Explore), None) => Completion::Explore,
@@ -221,12 +222,25 @@ impl Fake {
                 Some(id) => id,
                 None => discover(&home, writer)?,
             };
-            (Request::Claim { writer, offer_id }, result)
+            (
+                Request::Claim {
+                    writer,
+                    offer_id,
+                    scope: None,
+                },
+                result,
+            )
         } else {
             if self.offer.is_some() || self.outcome.is_some() || self.fail {
                 return Err(invalid());
             }
-            (Request::Acquire { writer }, None)
+            (
+                Request::Acquire {
+                    writer,
+                    scope: None,
+                },
+                None,
+            )
         };
         let Reply::Granted {
             context,

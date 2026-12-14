@@ -82,7 +82,7 @@ pub(crate) fn view(db: &Connection, owner: &Authority, now: u64) -> Result<Optio
     if view.offer.is_some_and(|o| o.expires <= now) {
         view.offer = None;
     }
-    view.uncertain |= view.writer.is_some() && !owner.delivery().fake_writers;
+    view.uncertain |= view.writer.is_some() && !owner.delivery().enabled();
     Ok(Some(view))
 }
 
@@ -194,11 +194,19 @@ fn request(
     cycle: Option<&Cycle>,
 ) -> Result<Reply> {
     let policy = owner.delivery();
+    if let Request::Claim { writer, scope, .. } | Request::Acquire { writer, scope } = &req {
+        let expected = matches!(writer, Writer::Wrapped | Writer::Codex).then_some(&owner.scope);
+        if !policy.permits(*writer) || scope.as_ref() != expected {
+            return Ok(Denial::Disabled.into());
+        }
+    }
     let reply = match req {
         Request::Offer => Reply::Available {
             offer: state.offer(),
         },
-        Request::Claim { writer, offer_id } => {
+        Request::Claim {
+            writer, offer_id, ..
+        } => {
             let Some(scan) = cycle else {
                 return Ok(state.available().err().unwrap_or(Denial::StaleOffer).into());
             };
@@ -221,7 +229,7 @@ fn request(
                 envelope: Some(Box::new(envelope)),
             }
         }
-        Request::Acquire { writer } => {
+        Request::Acquire { writer, .. } => {
             let proof = new_proof(state, writer)?;
             if let Err(reason) = state.acquire(writer, proof.hash(), policy) {
                 return Ok(reason.into());
@@ -233,6 +241,9 @@ fn request(
             }
         }
         Request::Renew { context } => {
+            if !policy.permits(context.writer) {
+                return Ok(Denial::Disabled.into());
+            }
             match state.renew(context.generation, &context.hash(), policy) {
                 Ok(deadline) => Reply::Renewed { deadline },
                 Err(reason) => reason.into(),
@@ -338,8 +349,8 @@ pub(super) fn transact(
     store::schema(&tx, true)?;
     let owner = home::authority(location).map_err(|_| Failure("invalid_authority"))?;
     let policy = owner.delivery();
-    if !policy.fake_writers {
-        return Err(Failure("fake_writers_disabled"));
+    if !policy.enabled() {
+        return Err(Failure("delivery_disabled"));
     }
     if store::version(&tx)? == 1 {
         tx.execute_batch(include_str!("schema.sql"))?;
@@ -369,8 +380,8 @@ pub(super) fn transact(
     }
     state.invalidate(&owner.scope);
     let poll = matches!(action, Action::Poll);
-    let claim = matches!(&action,Action::Client(Request::Claim{offer_id,..}) if
-        state.available().is_ok() && state.offer().is_some_and(|o|o.offer_id==*offer_id));
+    let claim = matches!(&action,Action::Client(Request::Claim{writer,offer_id,..}) if
+        policy.permits(*writer) && state.available().is_ok() && state.offer().is_some_and(|o|o.offer_id==*offer_id));
     let cycle = if poll || claim {
         let notes = owner
             .notes(location)
