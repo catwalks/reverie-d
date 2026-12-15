@@ -10,12 +10,16 @@ permissions:
   contents: read
 
 jobs:
+  audit:
+    uses: ./.github/workflows/audit.yml
   platforms:
     uses: ./.github/workflows/build.yml
   gate:
     name: Required CI
-    needs: platforms
+    needs: [audit, platforms]
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - run: test "${{ needs.platforms.result }}" = success
+      - run: |
+          test "${{ needs.audit.result }}" = success
+          test "${{ needs.platforms.result }}" = success

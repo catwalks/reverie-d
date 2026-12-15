@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [First local proposal](GETTING_STARTED.md) · [Command reference](CLI.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-Start with a private local directory for one identity. The owner chooses which sources Reverie-d can read and which programs it can run. A note can match a card. Neither a note nor a card can expand those permissions.
+Start with a private local directory for one identity. The owner chooses which sources Reverie-d can read and which programs it can run. A note can match a card. Neither a note nor a card can expand those permissions. Review the [permission model](../SECURITY.md#permission-model) before connecting a real workspace.
 
 ## Choose the home
 

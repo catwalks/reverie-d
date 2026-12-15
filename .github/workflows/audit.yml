@@ -1,0 +1,32 @@
+name: Dependency audit
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  rustsec:
+    name: RustSec
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check all locked crates against current advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Cargo.lock && test ! -L Cargo.lock || { echo "Expected a regular Cargo.lock"; exit 1; }
+          # Stay outside the checkout so a PR cannot supply local audit exclusions.
+          cd "$(mktemp -d)"
+          tool=cargo-audit-x86_64-unknown-linux-gnu-v0.23.0
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$tool.tgz" -o audit.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum --check
+          tar -xzf audit.tgz "$tool/cargo-audit"
+          "./$tool/cargo-audit" audit --file "$GITHUB_WORKSPACE/Cargo.lock" --deny warnings

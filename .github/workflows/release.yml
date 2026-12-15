@@ -6,12 +6,14 @@ permissions:
   contents: read
 concurrency: release-${{ github.ref }}
 jobs:
+  audit:
+    uses: ./.github/workflows/audit.yml
   platforms:
     uses: ./.github/workflows/build.yml
     with:
       release: true
   draft:
-    needs: platforms
+    needs: [audit, platforms]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
