@@ -139,6 +139,7 @@ const RESERVED: &[&str] = &[
     "stopped",
     "recovery.id",
     ".recovery.id.pending",
+    "WITHDRAWN",
     "service.json",
     ".service.json.pending",
     "service-run.json",
@@ -302,6 +303,19 @@ impl Location {
         if Self::home(false)?.id() != self.id() {
             return Err(unsafe_path());
         }
+        self.checked_database(create)
+    }
+
+    // The login supervisor pins its working directory independently of
+    // the inherited REVERIE_HOME. Never create a database for maintenance.
+    pub fn maintenance_database(&self) -> io::Result<Option<PathBuf>> {
+        if Self::absolute(&self.path, false)?.id() != self.id() {
+            return Err(unsafe_path());
+        }
+        self.checked_database(false)
+    }
+
+    fn checked_database(&self, create: bool) -> io::Result<Option<PathBuf>> {
         for name in ["state.db-journal", "state.db-wal", "state.db-shm"] {
             if private_file(&self.dir, name, false)?.is_some() && name != "state.db-journal" {
                 return Err(unsafe_path());

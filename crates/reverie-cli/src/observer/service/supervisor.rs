@@ -13,6 +13,7 @@ use super::{
     save,
 };
 use crate::home;
+use lifecycle::maintenance;
 
 // A normal refusal (including an exhausted poll retry budget) must never
 // be interpreted as an unexpected process loss.
@@ -24,6 +25,7 @@ pub(super) enum State {
     Ready,
     Waiting,
     Observing,
+    Maintaining,
     Backoff,
     Exhausted,
     Blocked,
@@ -117,8 +119,15 @@ pub(super) fn run(id: &str) -> io::Result<()> {
         return Err(invalid());
     }
     let approval = job.approval.ok_or_else(invalid)?;
+    // Even a stopped or crash-exhausted observer can owe deletion.
+    let next = maintenance::schedule(&home)?;
     let mut run = Run::load(&home)?;
     if run.state == State::Exhausted {
+        if next.is_some() {
+            native::session()?;
+            maintain(&home, &approval, &mut run)?;
+            run.record(&home, State::Exhausted)?;
+        }
         return Err(io::Error::other("service_retry_exhausted"));
     }
     // Retire an interrupted supervisor's ticket before any manager call.
@@ -126,13 +135,42 @@ pub(super) fn run(id: &str) -> io::Result<()> {
         run.ticket.clear();
         run.record(&home, State::Ready)?;
     }
-    match native::session().and_then(|()| supervise(&home, &approval, &mut run, launch)) {
-        Ok(state) => run.record(&home, state),
+    if let Err(error) = native::session() {
+        run.record(&home, State::Blocked)?;
+        return Err(error);
+    }
+    let result = supervise(&home, &approval, &mut run, launch);
+    let state = result.as_ref().copied().unwrap_or(State::Blocked);
+    match maintain(&home, &approval, &mut run) {
+        Ok(()) => {
+            run.record(&home, state)?;
+            result.map(|_| ())
+        }
         Err(e) => {
             run.record(&home, State::Blocked)?;
             Err(e)
         }
     }
+}
+
+// An enabled service can outlive the collection window solely to honor
+// retention. This phase has no path back to launch(), even after a re-arm.
+fn maintain(home: &Location, approval: &str, run: &mut Run) -> io::Result<()> {
+    while super::matches_scope(home, approval) {
+        let Some(due) = maintenance::sweep(home)?.and_then(|s| s.next) else {
+            break;
+        };
+        if run.state != State::Maintaining {
+            run.record(home, State::Maintaining)?;
+        }
+        while wall()? < due {
+            if !super::matches_scope(home, approval) || maintenance::closed(home)? {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+    Ok(())
 }
 
 fn supervise(
@@ -142,7 +180,9 @@ fn supervise(
     mut launch: impl FnMut(&Location, &str) -> io::Result<std::process::ExitStatus>,
 ) -> io::Result<State> {
     let revoked = || -> io::Result<bool> {
-        Ok(lifecycle::stopped(home)? || !super::matches_scope(home, approval))
+        Ok(lifecycle::stopped(home)?
+            || maintenance::closed(home)?
+            || !super::matches_scope(home, approval))
     };
     loop {
         if revoked()? {
@@ -170,9 +210,14 @@ fn supervise(
         }
         if policy.window(now).is_err() {
             run.record(home, State::Waiting)?;
+            let mut next = maintenance::schedule(home)?;
             while policy.window(wall()?) == Err("before_window") {
                 if revoked()? {
                     return Ok(State::Stopped);
+                }
+                let now = wall()?;
+                if next.is_some_and(|due| now >= due) {
+                    next = maintenance::schedule(home)?;
                 }
                 std::thread::sleep(Duration::from_secs(1));
             }

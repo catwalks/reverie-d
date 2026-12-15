@@ -31,6 +31,24 @@ pub(in crate::observer) fn limit_pages(db: &Connection) {
 #[test]
 fn worker() {
     let Ok(mode) = env::var(STEP) else { return };
+    let command = match mode.split('_').next().unwrap() {
+        "upgrade" => Some(Lifecycle::Upgrade { delete_at: None }),
+        "disposable" => Some(Lifecycle::Upgrade {
+            delete_at: Some(4102444900),
+        }),
+        "rollback" => Some(Lifecycle::Rollback),
+        "cleanup" => Some(Lifecycle::Withdraw),
+        _ => None,
+    };
+    if let Some(cmd) = command {
+        cmd.run().unwrap();
+        return;
+    }
+    if mode == "incomplete" {
+        let err = observer::run(true, true, true).unwrap_err();
+        assert!(err.to_string().contains("incomplete_migration"));
+        return;
+    }
     if mode == "init" {
         home::init(42).unwrap();
         let policy = fs::read_to_string("consent.toml")
@@ -102,7 +120,7 @@ impl Fixture {
             ])
             .output()
             .unwrap();
-        let expected = if matches!(mode, "before" | "after") {
+        let expected = if mode.ends_with("before") || mode.ends_with("after") {
             71
         } else {
             0
@@ -153,6 +171,60 @@ impl Fixture {
         assert!(bytes.len() < 512);
         assert!(!String::from_utf8_lossy(&bytes).contains("CANARY"));
         serde_json::from_slice(&bytes).unwrap()
+    }
+}
+
+#[test]
+fn interrupted_upgrades_and_rollbacks_preserve_the_current_ledger() {
+    for side in ["before", "after"] {
+        let f = Fixture::new();
+        f.run(&format!("upgrade_{side}"));
+        f.check(1);
+        assert!(f.binding()["plan"].is_object());
+        if side == "before" {
+            f.run("incomplete");
+        }
+        f.run("upgrade");
+        f.run("ok");
+        f.check(2);
+        f.run(&format!("rollback_{side}"));
+        f.check(2);
+        if side == "after" {
+            f.run("incomplete");
+        }
+        f.run("rollback");
+        assert_eq!(fs::read(f.0.path().join("recovery.id")).unwrap().len(), 64);
+        f.run("ok");
+        f.check(3);
+    }
+}
+
+#[test]
+fn interrupted_disposal_never_reopens_collection() {
+    for side in ["before", "after"] {
+        let f = Fixture::new();
+        f.run("disposable");
+        f.run(&format!("cleanup_{side}"));
+        assert!(f.0.path().join("WITHDRAWN").exists());
+        if side == "before" {
+            f.check(1);
+        }
+        f.run("cleanup");
+        let db = f.db();
+        for table in ["decisions", "origins", "experiment_polls"] {
+            assert_eq!(
+                db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, u64>(0))
+                    .unwrap(),
+                0
+            );
+        }
+        assert_eq!(
+            db.query_row("SELECT committed FROM recovery", [], |r| r.get::<_, u64>(0))
+                .unwrap(),
+            1
+        );
+        assert!(f.0.path().join("notes/first.md").is_file());
     }
 }
 

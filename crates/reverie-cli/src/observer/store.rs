@@ -93,7 +93,12 @@ pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version = raw_version(db)?;
     match (id, version) {
-        (0x52565244, v) if matches!(v & !RECOVERY, 1..=8 | 10) => Ok(()),
+        (0x52565244, v)
+            if matches!(v & !RECOVERY, 1..=8 | 10)
+                || matches!(v, 0x301 | 0x303 | 0x305 | 0x307) =>
+        {
+            Ok(())
+        }
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -119,9 +124,14 @@ pub(super) fn load(db: &Connection) -> Result<History> {
             |r| r.get(0),
         )
         .optional()?;
-    let clock = last
+    let mut clock = last
         .map(|s| serde_json::from_str::<Summary>(&s).map(|s| s.clock))
         .transpose()?;
+    if clock.is_none() && raw_version(db)? & MAINTENANCE != 0 {
+        let data: Option<String> =
+            db.query_row("SELECT last_clock FROM maintenance", [], |r| r.get(0))?;
+        clock = data.map(|s| serde_json::from_str(&s)).transpose()?;
+    }
     let mut stmt =
         db.prepare("SELECT fingerprint,serial,first_seen,expires,sampled,present FROM origins")?;
     let origins = stmt
@@ -182,6 +192,7 @@ pub(super) fn shadow(
         return Ok(vec![]);
     }
     schema(&db, false)?;
+    lifecycle::maintenance::check_read(location, &db)?;
     let limits = owner.limits();
     let mut stmt = db.prepare("SELECT summary FROM decisions ORDER BY sequence DESC LIMIT ?")?;
     let mut recent = vec![];
@@ -434,17 +445,19 @@ pub(super) fn observe(
 // Recovery adds an independent ledger without forcing feed, experiment or
 // coordinator migrations. Older binaries reject every enrolled version.
 pub(super) const RECOVERY: u32 = 0x100;
+pub(super) const MAINTENANCE: u32 = 0x200;
+const FLAGS: u32 = RECOVERY | MAINTENANCE;
 
 pub(super) fn raw_version(db: &Connection) -> Result<u32> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
 
 pub(super) fn version(db: &Connection) -> Result<u32> {
-    Ok(raw_version(db)? & !RECOVERY)
+    Ok(raw_version(db)? & !FLAGS)
 }
 
 pub(super) fn set_version(db: &Connection, base: u32) -> Result<()> {
-    db.pragma_update(None, "user_version", base | (raw_version(db)? & RECOVERY))?;
+    db.pragma_update(None, "user_version", base | (raw_version(db)? & FLAGS))?;
     Ok(())
 }
 
@@ -597,6 +610,7 @@ pub(super) fn status(
         return Ok((Snapshot::Empty, None));
     }
     schema(&tx, false)?;
+    lifecycle::maintenance::check_read(location, &tx)?;
     let delivery = super::delivery::view(&tx, owner, now)?;
     let scope: String = tx.query_row("SELECT scope FROM meta", [], |r| r.get(0))?;
     if scope != owner.scope {

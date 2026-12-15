@@ -145,3 +145,59 @@ fn native_login_manager() {
     assert!(!home.path("service.json").exists());
     assert!(!home.path("service-run.json").exists());
 }
+
+#[test]
+#[ignore = "temporarily registers a disposable study with the current login manager"]
+fn native_cleanup_after_last_poll() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let home = Home::pair();
+    let now = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let deadline = now() + 12;
+    policy(
+        &home,
+        &format!(
+            "mode='bounded'\nstart_at=1\nend_at={deadline}\nmax_polls=1\n[experiment]\nretention_s=604800\nmax_polls=10\nreview_every=1"
+        ),
+    );
+    home.ok(ARM);
+    home.ok(&["lifecycle", "upgrade", "--delete-at", &deadline.to_string()]);
+    let check = std::panic::catch_unwind(|| {
+        home.ok(INSTALL);
+        let timeout = Instant::now();
+        loop {
+            if status(&home)["last_state"] == "maintaining" {
+                break;
+            }
+            assert!(timeout.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let count = || {
+            rusqlite::Connection::open(home.path("state.db"))
+                .unwrap()
+                .query_row("SELECT count(*) FROM experiment_polls", [], |r| {
+                    r.get::<_, u64>(0)
+                })
+                .unwrap()
+        };
+        assert_eq!(count(), 1);
+        home.ok(&["lifecycle", "stop"]);
+        home.write(POLICY, "invalid");
+        // No CLI command should need to initiate the deletion.
+        while count() != 0 {
+            assert!(timeout.elapsed() < Duration::from_secs(25));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(now() >= deadline);
+        assert!(home.path("WITHDRAWN").is_file());
+        assert_eq!(home.read("notes/a.md"), TASK);
+    });
+    home.ok(REMOVE);
+    if let Err(e) = check {
+        std::panic::resume_unwind(e);
+    }
+}

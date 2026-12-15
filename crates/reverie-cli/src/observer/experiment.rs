@@ -85,6 +85,7 @@ fn open(location: &Location, owner: &Authority, write: bool) -> Result<Option<Co
         return Ok(None);
     }
     store::schema(&db, false)?;
+    super::lifecycle::maintenance::check_read(location, &db)?;
     Ok((store::version(&db)? >= 7).then_some(db))
 }
 
@@ -133,6 +134,7 @@ pub(super) fn report(
             Ok(true)
         })?;
     }
+    super::lifecycle::maintenance::access(location)?;
     let mut out = io::stdout().lock();
     if json {
         #[derive(Serialize)]
@@ -293,6 +295,8 @@ fn answer(
     if home::authority(location).map_err(|_| INVALID)?.scope != owner.scope {
         return Err(Failure("authority_changed"));
     }
+    let _guard = location.control_lock().map_err(|_| INVALID)?;
+    super::lifecycle::maintenance::access(location)?;
     tx.commit()?;
     Ok("recorded")
 }
@@ -300,6 +304,7 @@ fn answer(
 impl Review {
     pub(crate) fn run(self) -> io::Result<()> {
         let location = location()?;
+        super::lifecycle::maintenance::access(&location)?;
         let owner = home::authority(&location)?;
         let now = wall()?;
         let mut out = io::stdout().lock();
@@ -318,6 +323,7 @@ impl Review {
             return writeln!(out, "{status}");
         }
         let prompts = pending(&location, &owner, now, self.limit)?;
+        super::lifecycle::maintenance::access(&location)?;
         if self.json {
             serde_json::to_writer(&mut out, &prompts)?;
             return writeln!(out);

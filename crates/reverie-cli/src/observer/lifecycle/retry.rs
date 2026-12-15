@@ -16,6 +16,8 @@ use super::{
 #[serde(deny_unknown_fields)]
 pub(super) struct Binding {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<super::maintenance::Plan>,
     attempt: Option<Attempt>,
 }
 
@@ -36,6 +38,7 @@ pub(super) fn enrollment(home: &Location) -> Result<Option<Binding>> {
     let binding = if data.len() == 64 {
         Binding {
             id: data,
+            plan: None,
             attempt: None,
         }
     } else {
@@ -43,6 +46,7 @@ pub(super) fn enrollment(home: &Location) -> Result<Option<Binding>> {
     };
     if binding.id.len() != 64
         || !binding.id.bytes().all(|b| b.is_ascii_hexdigit())
+        || binding.plan.as_ref().is_some_and(|p| !p.valid())
         || binding.attempt.is_some_and(|a| {
             !a.failure.valid()
                 || (a.before.is_none()
@@ -90,11 +94,18 @@ impl Binding {
             return Err(CONTROL);
         }
         self.attempt = attempt;
-        let data = if self.attempt.is_some() {
+        self.publish(home)
+    }
+
+    pub(super) fn publish(&self, home: &Location) -> Result<()> {
+        let data = if self.attempt.is_some() || self.plan.is_some() {
             serde_json::to_vec(self)?
         } else {
             self.id.as_bytes().to_vec()
         };
+        if data.len() > 512 {
+            return Err(CONTROL);
+        }
         publish(home, &data)
     }
 
@@ -178,7 +189,12 @@ pub(in crate::observer) fn attempt<T>(
 ) -> io::Result<T> {
     permitted(home)?;
     let binding = enrollment(home)?;
-    let state = open_ledger(home, owner, binding.as_ref());
+    let state = if binding.as_ref().is_some_and(|b| b.plan.is_some()) {
+        super::maintenance::before_start(home)
+            .and_then(|()| open_ledger(home, owner, binding.as_ref()))
+    } else {
+        open_ledger(home, owner, binding.as_ref())
+    };
     if !owner.recovery().managed() {
         let ledger = state?;
         ledger.check_source(home, owner)?;

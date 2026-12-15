@@ -52,7 +52,7 @@ You can arm a future window in advance. Starting early returns `before_window`. 
 - **Arm** with `reverie lifecycle arm` while the daemon is down. Review the home, policy, profile and approved cards first. Arming records that authority without scanning notes, feeds or sensors. A changed configuration needs a new explicit arm. A temporary `PAUSED` still suppresses proposals while observation continues. To return to manual operation, remove the table or set `mode = "manual"` and arm again.
 - **Start** with `reverie daemon` or exercise a supervisor start with `reverie daemon --recover`. Either accepts `--once` and `--json`. The daemon acquires the same exclusive home lock. An automatic start cannot enter delivery, wrap an interactive writer or run a harness. A surviving writer must be [reconciled](DELIVERY.md#controls) before arming recovery.
 - **Stop** with `reverie lifecycle stop`. This persists an independent stop request, even with invalid consent or an unreadable database. A sleeping worker checks at least once per second while scheduled. A poll already reading inputs may finish reading. The final commit and stop are serialized. Check health for lock release before changing the home. A stop never kills another process, cancels a granted writer, erases data or confirms an outcome.
-- **Restart after a stop** by checking the policy and running `reverie lifecycle arm` again. This clears the CLI's stop request without starting a worker. Ctrl+C or process death releases the lock without requesting a durable stop. [Pause and resume](DELIVERY.md#controls) govern spark delivery separately. A stop leaves explicit previews, status, private reviews and reconciliation data available.
+- **Restart after a stop** by checking the policy and running `reverie lifecycle arm` again. This clears the CLI's stop request without starting a worker. Ctrl+C or process death releases the lock without requesting a durable stop. [Pause and resume](DELIVERY.md#controls) govern spark delivery separately. A stop leaves explicit previews, status, private reviews and reconciliation data available within their own retention and withdrawal limits.
 
 ## Retries and repair
 
@@ -87,7 +87,7 @@ The private `recovery.id` binds the local path to the database salt. A missing d
 
 Before accessing sources, a managed worker atomically replaces the binding with a record containing the same identity, the previous committed count and the attempt number and time. The record is limited to 512 bytes and uses one reserved temporary file, `.recovery.id.pending`. A crash with an unchanged count leaves an interrupted attempt. An increase of one proves the transaction committed, even if the worker died before clearing the record or printing a report. A different count blocks recovery. If SQLite is inaccessible, a recorded storage outage can still survive independently. Keep both files private.
 
-Enrollment sets bit `0x100` in SQLite's schema version while preserving the existing feature versions. Older binaries reject enrolled databases, including after a return to manual mode. Manual homes that have never enrolled retain their existing schema. The independent `STOPPED` entry requires a lifecycle-aware binary. Any entry there blocks startup. Arming clears only a valid, single-link stop file created in the CLI format.
+Enrollment sets bit `0x100` in SQLite's schema version while preserving the existing feature versions. Older binaries reject enrolled databases, including after a return to manual mode. Manual homes that have never enrolled retain their existing schema. An optional [maintenance upgrade](MAINTENANCE.md#upgrade-and-rollback) pins the policy in the binding and adds schema bit `0x200`. The independent `STOPPED` entry requires a lifecycle-aware binary. Any entry there blocks startup. Arming clears only a valid, single-link stop file created in the CLI format.
 
 ## Health
 
@@ -104,7 +104,7 @@ Inspect `state` and `reason` in the report. The command can successfully report 
 
 When available, `last_commit_at` gives the wall second recorded while saving the last successful managed decision. `last_timing` and `elapsed_s` describe the clock transition and logical gap leading to that observation. A rollback can make actual downtime unknowable. During a failure, `failure` includes only `kind`, `consecutive` and `at`. `retry_at` gives the next eligible Unix second if one remains inside the window. `retry_wait` blocks an early attempt. `retry_due` means an idle worker can be started again. Optional details are omitted when unavailable.
 
-Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. Automated retention cleanup and upgrade procedures belong to M8d. Keep the existing M7b one-launch homes on their agreed policy and binary.
+Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. For an upgraded home the optional `maintenance` and `delete_at` fields report [retention and disposal](MAINTENANCE.md#when-cleanup-runs) separately from the stop flag. Keep the existing M7b one-launch homes on their agreed policy and binary.
 
 ## Verify
 

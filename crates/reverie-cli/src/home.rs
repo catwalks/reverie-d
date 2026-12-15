@@ -534,6 +534,7 @@ impl Authority {
 
 pub fn snapshot() -> io::Result<Report> {
     let location = Location::home(false).map_err(|_| io::Error::other("invalid_home"))?;
+    crate::observer::lifecycle::maintenance::access(&location)?;
     let owner = authority(&location)?;
     let notes = owner.notes(&location)?;
     owner

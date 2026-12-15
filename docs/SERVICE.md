@@ -65,7 +65,7 @@ The private `service.json` holds the random job identifier, exact paths and appr
 | Linux | A [systemd user unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) in the user's systemd configuration directory uses `default.target` and `Restart=no`. Startup requires a visible login session and [lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) off. The CLI never changes login settings. |
 | WSL2 | The Linux binary uses that same unit and reports `systemd_user_wsl`. An external Windows session or process such as an open `wsl.exe` shell must keep the distribution available. [Systemd services alone do not keep WSL running](https://devblogs.microsoft.com/commandline/systemd-support-is-now-available-in-wsl/). No Windows task starts or keeps the distribution alive. |
 
-Use one manager per home. Login-independent operation, automated removal at a deadline, upgrade migration and unattended qualification remain future work.
+Use one manager per home. For an [upgraded observation home](MAINTENANCE.md), the supervisor can enter `maintaining` after observation stops. It can prune expired rows and clear a disposable study at the agreed deadline. Disable or removal ends this background work. Login-independent operation and unattended qualification remain future work.
 
 ## Verify
 

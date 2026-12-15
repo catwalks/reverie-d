@@ -32,6 +32,10 @@ struct Health {
     failure: Option<FailureRun>,
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    maintenance: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delete_at: Option<u64>,
 }
 
 impl Health {
@@ -40,11 +44,21 @@ impl Health {
         self.stop_requested = Some(stopped(&home)?);
         let held = running(&home).map_err(|_| Failure("invalid_daemon_lock"))?;
         self.lock_held = Some(held);
+        let now = wall().map_err(|_| Failure("invalid_clock"))?;
+        let id = enrollment(&home)?;
+        if let Some(binding) = &id
+            && let Some((state, deadline)) = super::maintenance::health(&home, binding, now)?
+        {
+            self.maintenance = Some(state);
+            self.delete_at = deadline;
+            if state != "active" {
+                (self.state, self.reason) = ("stopped", state);
+                return Ok(());
+            }
+        }
         let owner = home::authority(&home).map_err(|_| Failure("invalid_authority"))?;
         let policy = owner.recovery();
         self.policy = Some(policy.mode());
-        let now = wall().map_err(|_| Failure("invalid_clock"))?;
-        let id = enrollment(&home)?;
         if let Some(run) = id.as_ref().and_then(|b| b.outage()) {
             self.failure = Some(run);
             self.retry_at = run.retry_at().filter(|at| !policy.ended(*at));
@@ -143,7 +157,7 @@ pub(crate) fn health(json: bool) -> io::Result<()> {
     }
     writeln!(
         out,
-        "state={} reason={} policy={} lock_held={} stop_requested={} last_poll_at={} polls_remaining={} last_commit_at={} last_timing={} elapsed_s={} failure={} consecutive={} retry_at={}",
+        "state={} reason={} policy={} lock_held={} stop_requested={} last_poll_at={} polls_remaining={} last_commit_at={} last_timing={} elapsed_s={} failure={} consecutive={} retry_at={} maintenance={} delete_at={}",
         report.state,
         report.reason,
         value(report.policy),
@@ -157,5 +171,7 @@ pub(crate) fn health(json: bool) -> io::Result<()> {
         value(report.failure.map(|f| crate::preview::label(f.kind))),
         value(report.failure.map(|f| f.consecutive)),
         value(report.retry_at),
+        value(report.maintenance),
+        value(report.delete_at),
     )
 }

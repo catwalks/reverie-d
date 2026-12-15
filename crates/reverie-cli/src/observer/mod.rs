@@ -94,6 +94,7 @@ pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
 }
 
 fn run_at(location: Location, once: bool, json: bool, recover: bool) -> io::Result<()> {
+    lifecycle::maintenance::schedule(&location)?;
     lifecycle::permitted(&location)?;
     let owner = home::authority(&location)?;
     if recover && !owner.recovery().managed() {
@@ -173,8 +174,15 @@ fn wait_for_poll(
 ) -> io::Result<bool> {
     let start = Instant::now();
     let start_wall = wall()?;
+    let mut next_cleanup = lifecycle::maintenance::schedule(home)?;
     loop {
         let now = wall()?;
+        if next_cleanup.is_some_and(|due| now >= due) {
+            next_cleanup = lifecycle::maintenance::schedule(home)?;
+        }
+        if lifecycle::maintenance::closed(home)? {
+            return Ok(true);
+        }
         if lifecycle::stopped(home)? || policy.ended(now) || !service::authorized(home) {
             return Ok(true);
         }
@@ -293,9 +301,11 @@ struct Status {
 
 pub fn status(json: bool) -> io::Result<()> {
     let location = location()?;
+    lifecycle::maintenance::access(&location)?;
     let owner = home::authority(&location)?;
     let running = running(&location)?;
     let (snapshot, mut delivery) = store::status(&location, &owner, wall()?)?;
+    lifecycle::maintenance::access(&location)?;
     if let Some(d) = &mut delivery
         && !running
         && d.writer.is_some()

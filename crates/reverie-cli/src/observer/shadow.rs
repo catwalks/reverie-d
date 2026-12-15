@@ -91,6 +91,7 @@ impl Shadow {
 
     pub(crate) fn run(mut self) -> io::Result<()> {
         let location = location()?;
+        super::lifecycle::maintenance::access(&location)?;
         let owner = home::authority(&location)?;
         if !self.issue && owner.delivery().enabled() {
             return Err(io::Error::other("observation_only_required"));
@@ -99,6 +100,7 @@ impl Shadow {
             return super::experiment::report(&location, &owner, wall()?, self.json);
         }
         let rows = store::shadow(&location, &owner, wall()?)?;
+        super::lifecycle::maintenance::access(&location)?;
         let mut out = io::stdout().lock();
         if self.issue {
             return IssueReport::new(owner.mode(), rows)?.render(&mut out, self.json);

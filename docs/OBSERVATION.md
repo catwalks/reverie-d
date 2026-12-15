@@ -85,7 +85,7 @@ Deletion removes support on the next scan. To avoid counting reappearing copies 
 
 The [recurrence experiment](RECURRENCE.md) shows why timing matters. After deletion, an absent scan at the original deadline can discard the record. If the next scan instead sees the fragment back, the expired record can still retire it in place. Under high churn, suppression can also hide an unrelated new fragment. A first-seen timestamp records what the observer can establish from its retained history.
 
-Pruning runs on successful scans. A stopped daemon leaves the last database on disk. To clear current evidence and private identities, set `roots = []`, remove any `[external]`, `[somatic]` and `[somatic.emergency]` tables and run one successful scan. Bounded, anonymous decision summaries expire independently. Remove any `[experiment]` table and complete a scan to clear [experiment records and judgments](EXPERIMENT.md#storage-and-withdrawal). SQLite can retain allocated free pages.
+By default, pruning runs on successful scans. A stopped daemon leaves the last database on disk. [Optional maintenance](MAINTENANCE.md) can prune independently and supports irreversible withdrawal for disposable studies. The following configuration changes apply to homes without a pinned maintenance agreement. To clear current evidence and private identities, set `roots = []`, remove any `[external]`, `[somatic]` and `[somatic.emergency]` tables and run one successful scan. Bounded, anonymous decision summaries expire independently. Remove any `[experiment]` table and complete a scan to clear [experiment records and judgments](EXPERIMENT.md#storage-and-withdrawal). SQLite can retain allocated free pages.
 
 ## Verification and cost
 

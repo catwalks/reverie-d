@@ -1,6 +1,7 @@
 //! One owner-selected recovery policy per home. STOPPED is independent of
 //! SQLite. A poll debit, in contrast, must be in the snapshot transaction.
 mod health;
+pub(crate) mod maintenance;
 mod retry;
 #[cfg(test)]
 pub(super) mod tests;
@@ -30,12 +31,42 @@ pub(crate) enum Lifecycle {
     Arm,
     /// Persist a daemon stop request, including while the worker is offline.
     Stop,
+    /// Pin the armed observation policy and enable offline retention.
+    Upgrade {
+        /// Mark this whole observation history disposable at this Unix second.
+        #[arg(long)]
+        delete_at: Option<u64>,
+    },
+    /// Return a non-disposable home to the previous recovery schema.
+    Rollback,
+    /// Prune expired rows and finish any due disposal without scanning.
+    Cleanup,
+    /// Permanently stop and clear a previously marked disposable study.
+    Withdraw,
 }
 
 impl Lifecycle {
     pub fn run(self) -> io::Result<()> {
         let home = location()?;
         match self {
+            Self::Upgrade { delete_at } => {
+                maintenance::migrate(&home, delete_at, false)?;
+                println!("maintenance_enabled");
+            }
+            Self::Rollback => {
+                maintenance::migrate(&home, None, true)?;
+                println!("maintenance_rolled_back");
+            }
+            Self::Cleanup | Self::Withdraw => {
+                if matches!(self, Self::Withdraw) {
+                    maintenance::withdraw(&home)?;
+                }
+                let result = maintenance::sweep(&home)?.ok_or(Failure("maintenance_disabled"))?;
+                println!(
+                    "cleanup_complete cleared={} rows_removed={}",
+                    result.cleared, result.removed
+                );
+            }
             Self::Stop => {
                 let _control = home.control_lock().map_err(|_| CONTROL)?;
                 if !stopped(&home)?
@@ -49,6 +80,7 @@ impl Lifecycle {
             }
             Self::Arm => {
                 let _worker = acquire(&home)?;
+                maintenance::before_start(&home)?;
                 let _control = home.control_lock().map_err(|_| CONTROL)?;
                 let owner = home::authority(&home)?;
                 let clear = stopped(&home)?;
@@ -79,6 +111,7 @@ pub(super) fn stopped(home: &Location) -> Result<bool> {
 }
 
 pub(super) fn permitted(home: &Location) -> Result<()> {
+    maintenance::access(home)?;
     if stopped(home)? {
         return Err(Failure("stop_requested"));
     }
@@ -103,6 +136,7 @@ pub(super) fn service_scope(home: &Location, owner: &Authority) -> Result<String
 }
 
 pub(super) fn check_install(home: &Location) -> io::Result<String> {
+    maintenance::before_start(home)?;
     permitted(home)?;
     let owner = home::authority(home)?;
     let scope = service_scope(home, &owner)?;
@@ -154,6 +188,8 @@ fn arm(home: &Location, owner: &Authority) -> Result<()> {
     }
     store::schema(&tx, managed && id.is_none())?;
     let version = store::raw_version(&tx)?;
+    maintenance::verify(&tx, id.as_ref())?;
+    maintenance::check_pin(id.as_ref(), owner)?;
     let enrolled = version & store::RECOVERY != 0;
     if !managed && !enrolled && id.is_none() {
         return Ok(());
@@ -263,6 +299,7 @@ impl Ledger {
 }
 
 fn inspect(home: &Location, db: &Connection, id: Option<&Binding>) -> Result<Ledger> {
+    maintenance::verify(db, id)?;
     if store::raw_version(db)? & store::RECOVERY == 0 {
         return if id.is_some() {
             Err(CONTROL)
