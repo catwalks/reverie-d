@@ -61,6 +61,9 @@ enum Command {
     /// Arm the current policy or persist a stop independently of the daemon.
     #[command(subcommand)]
     Lifecycle(observer::lifecycle::Lifecycle),
+    /// Manage an opt-in observation service for the current login.
+    #[command(subcommand)]
+    Service(observer::service::Service),
     /// Read operational health without displaying evidence or private decisions.
     Health {
         /// Emit one JSON report.
@@ -385,6 +388,10 @@ fn main() -> ExitCode {
         Command::Pause { seconds } => ("pause", observer::delivery::pause(seconds)),
         Command::Resume => ("resume", observer::delivery::resume()),
         Command::Lifecycle(command) => ("lifecycle", command.run()),
+        Command::Service(command) => match command.run() {
+            Ok(code) => return code,
+            Err(e) => ("service", Err(e)),
+        },
         Command::Health { json } => ("health", observer::lifecycle::health(json)),
         Command::Daemon {
             once,

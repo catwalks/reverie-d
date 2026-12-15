@@ -113,6 +113,8 @@ type FileId = (u64, u64);
 
 pub struct Location {
     pub dir: Dir,
+    // Set only on a supervised observer's pinned home.
+    pub service_ticket: Option<String>,
     path: PathBuf,
     ancestors: Vec<FileId>,
 }
@@ -137,6 +139,10 @@ const RESERVED: &[&str] = &[
     "stopped",
     "recovery.id",
     ".recovery.id.pending",
+    "service.json",
+    ".service.json.pending",
+    "service-run.json",
+    ".service-run.json.pending",
     "state",
     "config",
     "output",
@@ -202,6 +208,7 @@ impl Location {
             let dir = Dir::open_ambient_dir(&anchor, cap_std::ambient_authority())?;
             Self {
                 path: anchor,
+                service_ticket: None,
                 ancestors: vec![file_id(&dir)?],
                 dir,
             }
@@ -209,6 +216,7 @@ impl Location {
             let home = home.ok_or_else(unsafe_path)?;
             Self {
                 dir: home.dir.try_clone()?,
+                service_ticket: None,
                 path: home.path.clone(),
                 ancestors: home.ancestors.clone(),
             }
@@ -229,6 +237,14 @@ impl Location {
             location.ancestors.push(file_id(&location.dir)?);
         }
         Ok(location)
+    }
+
+    pub fn absolute(path: &Path, create: bool) -> io::Result<Self> {
+        Self::walk(path, None, create)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn home(create: bool) -> io::Result<Self> {
@@ -298,11 +314,15 @@ impl Location {
     }
 
     pub fn daemon_lock(&self, create: bool) -> io::Result<Option<std::fs::File>> {
+        self.lease("active.lock", create)
+    }
+
+    pub fn lease(&self, name: &str, create: bool) -> io::Result<Option<std::fs::File>> {
         let leases = match child(&self.dir, "leases".as_ref(), create) {
             Err(e) if !create && e.kind() == ErrorKind::NotFound => return Ok(None),
             result => result?,
         };
-        private_file(&leases, "active.lock", create)
+        private_file(&leases, name, create)
     }
 
     /// Serialize stop requests with arming and the final poll/grant commit.

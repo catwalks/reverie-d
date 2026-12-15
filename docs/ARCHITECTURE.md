@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7c](TRIAL.md) measures supervised delivery and routine wake outcomes in a separate opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. Network acquisition and service installation remain planned.
+**Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7c](TRIAL.md) measures supervised delivery and routine wake outcomes in a separate opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. [M8b–c](SERVICE.md) bound retries and add opt-in login services. Network acquisition remains planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -387,7 +387,7 @@ Build the simulator as an I/O-free Rust core plus a thin CLI. Add platform and s
 | **Somatic Sensors** | `/sys/class/hwmon`, `/proc`, SMC/IOKit | WMI / Performance Counters | `sysinfo` + **graceful degradation** (missing metrics log once and skip cleanly) |
 | **Process / Plugin Execution** | Unix process groups + signals | Win32 Job Objects + Ctrl-C handler | Explicit `argv` arrays (`std`/`tokio::process`), never implicit `sh -c` |
 | **Default `$REVERIE_HOME`** | `~/.local/share/reverie-d` / `~/Library/Application Support/reverie-d` | `%LOCALAPPDATA%\reverie-d` | `directories` (`$REVERIE_HOME` env always overrides) |
-| **Service Hosting** | `systemd --user` / `launchd` LaunchAgent | Windows Task Scheduler / Startup | Optional `reverie service` templates |
+| **Service Hosting** | `systemd --user` / `launchd` LaunchAgent | Windows Task Scheduler | Optional [`reverie service`](SERVICE.md) for observation |
 
 ### 6.4 Minimal Core Crate Stack
 - **Async & CLI**: `tokio` (minimal features), `clap` (derive)
@@ -403,7 +403,7 @@ Build the simulator as an I/O-free Rust core plus a thin CLI. Add platform and s
 reverie-d/
 ├── crates/
 │   ├── reverie-core/     # Pure state transitions, reference models, scenario runner
-│   └── reverie-cli/      # sim first, platform services later
+│   └── reverie-cli/      # CLI, observation, platform services
 ├── examples/
 │   ├── plugins/          # Language-agnostic exec source plugins (Python/Bash/PowerShell)
 │   └── varspool-me/      # Reference integration scripts for varspool.org/me
@@ -439,6 +439,8 @@ $REVERIE_HOME/
 ├── leases/           # Daemon lock and short-lived lifecycle commit lock
 ├── STOPPED           # Optional persistent daemon stop
 ├── recovery.id       # Enrolled home, database binding and current attempt
+├── service.json      # Optional login registration and approval
+├── service-run.json  # Latest supervisor state and crash budget
 └── logs/             # Bounded operational diagnostics
 ```
 
@@ -455,4 +457,4 @@ $REVERIE_HOME/
 7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
 9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. The M7b observation pilot is authorized. A supervised trial requires separate permission.
-10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. User services remain planned.
+10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. The [user service](SERVICE.md) can launch a recovery worker at login and bounds unexpected exits outside a poll.

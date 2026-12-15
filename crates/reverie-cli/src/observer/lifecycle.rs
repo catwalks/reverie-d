@@ -82,7 +82,44 @@ pub(super) fn permitted(home: &Location) -> Result<()> {
     if stopped(home)? {
         return Err(Failure("stop_requested"));
     }
+    if !super::service::authorized(home) {
+        return Err(Failure("service_disabled"));
+    }
     Ok(())
+}
+
+// Registration pins the approved policy and this enrollment. Changing
+// either requires an explicit reinstall, even after another successful arm.
+pub(super) fn service_scope(home: &Location, owner: &Authority) -> Result<String> {
+    let scope = owner
+        .recovery_scope
+        .as_ref()
+        .ok_or(Failure("recovery_disabled"))?;
+    let binding = enrollment(home)?.ok_or(Failure("not_armed"))?;
+    Ok(reverie_core::projection::revision(&format!(
+        "service/v1/{scope}/{}",
+        binding.id
+    )))
+}
+
+pub(super) fn check_install(home: &Location) -> io::Result<String> {
+    permitted(home)?;
+    let owner = home::authority(home)?;
+    let scope = service_scope(home, &owner)?;
+    let binding = enrollment(home)?.ok_or(CONTROL)?;
+    let ledger = open_ledger(home, &owner, Some(&binding))?;
+    let now = current_time()?;
+    if owner.recovery().remaining(ledger.committed) == Some(0) {
+        return Err(Failure("poll_limit").into());
+    }
+    match ledger.check(&owner, now) {
+        Err(Failure("before_window")) => (),
+        other => other?,
+    }
+    if let Some(run) = binding.failure(ledger.committed)? {
+        run.wait(now).map_err(io::Error::other)?;
+    }
+    Ok(scope)
 }
 
 pub(super) fn commit_guard(home: &Location) -> Result<File> {
@@ -280,6 +317,11 @@ pub(super) fn current(home: &Location, db: &Connection) -> Result<Ledger> {
 }
 
 fn verify_owner(home: &Location, owner: &Authority) -> Result<()> {
+    if home.service_ticket.is_some()
+        && !super::service::matches_scope(home, &service_scope(home, owner)?)
+    {
+        return Err(Failure("authority_changed"));
+    }
     let current = home::authority(home).map_err(|_| Failure("authority_changed"))?;
     if current.scope != owner.scope || current.recovery_scope != owner.recovery_scope {
         return Err(Failure("authority_changed"));

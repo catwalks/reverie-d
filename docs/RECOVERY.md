@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md)
 
-M8a defines which daemon starts are allowed. M8b adds bounded retries inside a running observation worker and keeps track of interrupted polls across process restarts. You can exercise recovery from a terminal. No service, timer or background agent is installed. Future user services will start in the owner's session. Native macOS and Windows come first. WSL2 will use the Linux service path once the host starts the distribution.
+M8a defines which daemon starts are allowed. M8b adds bounded retries inside a running observation worker and keeps track of interrupted polls across process restarts. All examples here run from a terminal. M8c adds an optional [login service](SERVICE.md) for native macOS, Windows and Linux, including an already running WSL2 distribution. Arming alone never registers a service.
 
 ## Try it offline
 
@@ -56,7 +56,7 @@ You can arm a future window in advance. Starting early returns `before_window`. 
 
 ## Retries and repair
 
-Only a continuous `reverie daemon --recover` waits and retries automatically. A foreground start without that flag and any `--once` invocation return on the first error. All starts of a managed home respect the same retry limits. An existing manual home keeps its original behavior. No retry can launch an agent or resolve a writer.
+A continuous recovery worker waits and retries automatically, whether started by `reverie daemon --recover` or the login service. A foreground start without that flag and any `--once` invocation return on the first error. All starts of a managed home respect the same retry limits. An existing manual home keeps its original behavior. No retry can launch an agent or resolve a writer.
 
 The initial experimental limit is **four consecutive failed attempts**. Wait 1 second after the first, 2 after the second and 4 after the third. A successful commit clears the streak. A replacement worker inherits any remaining delay and failure count. Starting during a delay cannot spend another attempt. The worker keeps the daemon lock during waits and checks for a stop and the exclusive end of the study. Each retry revalidates authority, the original home, the database binding and the remaining poll budget. Failed attempts leave the last committed evidence and judgments in place.
 
@@ -73,7 +73,7 @@ The initial experimental limit is **four consecutive failed attempts**. Wait 1 s
 
 The first three rows are transient. Invalid input, a full SQLite database and invalid state during a scan require attention immediately. If health reports `repair_required` or `retry_exhausted`, correct the cause, review the policy, then run `reverie lifecycle arm` while idle. Arming checks SQLite with `quick_check`, validates the stored history and binding, and resets the failure count. It also approves the current configuration and clears a CLI stop. It cannot reconstruct damaged data, test a source without reading it or replenish the observation budget. Use `reverie daemon --recover --once` to verify a repair only when a real poll is authorized. A successful check consumes one slot.
 
-An unavailable home or a filesystem that cannot persist the attempt record stops the worker. In that case the diagnostic may only reach stderr. If a process exits, an operator or future service manager must start another process. The retry limit covers unsuccessful observation attempts. A service manager will also need to bound crashes outside a poll.
+An unavailable home or a filesystem that cannot persist the attempt record stops the worker. In that case the diagnostic may only reach stderr. The retry limit covers unsuccessful observation attempts. The [login supervisor](SERVICE.md#how-recovery-works) separately limits relaunches after unexpected worker exits, including crashes between polls. A foreground worker needs a manual restart.
 
 ## Gaps and clock changes
 

@@ -2,6 +2,7 @@
 pub(crate) mod delivery;
 mod experiment;
 pub(crate) mod lifecycle;
+pub(crate) mod service;
 mod shadow;
 pub(crate) use experiment::Review;
 mod somatic;
@@ -89,7 +90,10 @@ fn poll(
 }
 
 pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
-    let location = location()?;
+    run_at(location()?, once, json, recover)
+}
+
+fn run_at(location: Location, once: bool, json: bool, recover: bool) -> io::Result<()> {
     lifecycle::permitted(&location)?;
     let owner = home::authority(&location)?;
     if recover && !owner.recovery().managed() {
@@ -142,12 +146,14 @@ pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
                 continue;
             }
         };
-        eprintln!(
-            "cost observation: {} us, {} B peak Rust heap",
-            before.elapsed().as_micros(),
-            allocations.bytes_max
-        );
-        render(&cycle, json)?;
+        if location.service_ticket.is_none() {
+            eprintln!(
+                "cost observation: {} us, {} B peak Rust heap",
+                before.elapsed().as_micros(),
+                allocations.bytes_max
+            );
+            render(&cycle, json)?;
+        }
         let Some(interval) = interval.filter(|_| !once) else {
             return Ok(());
         };
@@ -169,7 +175,7 @@ fn wait_for_poll(
     let start_wall = wall()?;
     loop {
         let now = wall()?;
-        if lifecycle::stopped(home)? || policy.ended(now) {
+        if lifecycle::stopped(home)? || policy.ended(now) || !service::authorized(home) {
             return Ok(true);
         }
         let elapsed = start.elapsed();
