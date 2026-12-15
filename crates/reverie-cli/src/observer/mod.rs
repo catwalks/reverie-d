@@ -71,18 +71,21 @@ fn poll(
     if owner.delivery().enabled() {
         return Err(io::Error::other("delivery_mode_changed (restart daemon)"));
     }
-    let ledger = lifecycle::preflight(location, &owner)?;
-    let notes = owner.notes(location)?;
-    if owner.somatic().is_some() {
-        ledger.check_source(location, &owner)?;
-    }
-    let ratio = owner
-        .somatic()
-        .filter(|policy| owner.cards.permits_metric(policy))
-        .and_then(|policy| sample(policy.metric));
-    let (cycle, exhausted) =
-        store::observe(location, &owner, &notes, read_clock()?, ratio, session)?;
-    Ok((cycle, (!exhausted).then_some(owner.limits().interval_s)))
+    lifecycle::attempt(location, &owner, |ledger| {
+        let notes = owner
+            .notes(location)
+            .map_err(|e| store::Failure::input(e, store::BAD_NOTES))?;
+        if owner.somatic().is_some() {
+            ledger.check_source(location, &owner)?;
+        }
+        let ratio = owner
+            .somatic()
+            .filter(|policy| owner.cards.permits_metric(policy))
+            .and_then(|policy| sample(policy.metric));
+        let reading = read_clock().map_err(|_| store::Failure("invalid_clock"))?;
+        let (cycle, exhausted) = store::observe(location, &owner, &notes, reading, ratio, session)?;
+        Ok((cycle, (!exhausted).then_some(owner.limits().interval_s)))
+    })
 }
 
 pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
@@ -119,7 +122,26 @@ pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
                 somatic::read,
             ));
         });
-        let (cycle, interval) = result.unwrap()?;
+        let (cycle, interval) = match result.unwrap() {
+            Ok(result) => result,
+            Err(error) => {
+                let retry = error
+                    .get_ref()
+                    .and_then(|e| e.downcast_ref::<lifecycle::Wait>());
+                let Some(wait) = retry.filter(|_| recover && !once) else {
+                    return Err(error);
+                };
+                eprintln!("observation: {wait}");
+                // A failed scan breaks continuous measurements, even if
+                // the next successful read is only one second later.
+                session = experiment::Session::default();
+                previous = None;
+                if wait_for_poll(&location, owner.recovery(), wait.seconds, true)? {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
         eprintln!(
             "cost observation: {} us, {} B peak Rust heap",
             before.elapsed().as_micros(),
@@ -131,17 +153,34 @@ pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
         };
         previous = Some(tick);
         // Wait from completion. Never issue a catch-up burst after sleep.
-        let next = Instant::now() + Duration::from_secs(interval);
-        loop {
-            if lifecycle::finished(&location, owner.recovery())? {
-                return Ok(());
-            }
-            let left = next.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            std::thread::sleep(left.min(Duration::from_secs(1)));
+        if wait_for_poll(&location, owner.recovery(), interval, false)? {
+            return Ok(());
         }
+    }
+}
+
+fn wait_for_poll(
+    home: &Location,
+    policy: reverie_core::recovery::Policy,
+    seconds: u64,
+    retry: bool,
+) -> io::Result<bool> {
+    let start = Instant::now();
+    let start_wall = wall()?;
+    loop {
+        let now = wall()?;
+        if lifecycle::stopped(home)? || policy.ended(now) {
+            return Ok(true);
+        }
+        let elapsed = start.elapsed();
+        let left = Duration::from_secs(seconds).saturating_sub(elapsed);
+        if left.is_zero()
+            || (!retry
+                && reverie_core::recovery::poll_due(seconds, start_wall, now, elapsed.as_secs()))
+        {
+            return Ok(false);
+        }
+        std::thread::sleep(left.min(Duration::from_secs(1)));
     }
 }
 

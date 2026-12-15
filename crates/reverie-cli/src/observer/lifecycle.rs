@@ -1,13 +1,17 @@
 //! One owner-selected recovery policy per home. STOPPED is independent of
 //! SQLite. A poll debit, in contrast, must be in the snapshot transaction.
 mod health;
+mod retry;
+#[cfg(test)]
+pub(super) mod tests;
 pub(crate) use health::health;
+use retry::{Binding, enrollment};
+pub(super) use retry::{Wait, attempt};
 
 use std::fs::File;
 use std::io::{self, ErrorKind};
 
 use clap::Subcommand;
-use reverie_core::recovery::Policy;
 use rusqlite::{Connection, TransactionBehavior, params};
 
 use super::store::{self, Failure, INVALID, Result};
@@ -22,7 +26,7 @@ const CONTROL: Failure = Failure("invalid_lifecycle_control");
 
 #[derive(Subcommand)]
 pub(crate) enum Lifecycle {
-    /// Approve the current recovery settings and clear a CLI stop while idle.
+    /// Check the ledger, approve settings and clear a CLI stop or failure while idle.
     Arm,
     /// Persist a daemon stop request, including while the worker is offline.
     Stop,
@@ -87,14 +91,6 @@ pub(super) fn commit_guard(home: &Location) -> Result<File> {
     Ok(guard)
 }
 
-fn enrollment(home: &Location) -> Result<Option<String>> {
-    match files::read(&home.dir, ID.as_ref(), 64) {
-        Ok(id) if id.len() == 64 => Ok(Some(id)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        _ => Err(CONTROL),
-    }
-}
-
 fn identity(home: &Location, db: &Connection) -> Result<String> {
     let salt: [u8; 32] =
         db.query_row("SELECT salt FROM meta WHERE singleton=1", [], |r| r.get(0))?;
@@ -126,9 +122,15 @@ fn arm(home: &Location, owner: &Authority) -> Result<()> {
         return Ok(());
     }
     let expected = identity(home, &tx)?;
-    if id.as_ref().is_some_and(|s| !enrolled || s != &expected) {
+    if id.as_ref().is_some_and(|s| !enrolled || s.id != expected) {
         return Err(CONTROL);
     }
+    // Re-arming is the owner's explicit retry reset. Check the existing
+    // database before clearing a failure. Never print integrity diagnostics.
+    if tx.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))? != "ok" {
+        return Err(store::CORRUPT);
+    }
+    store::load(&tx)?;
     if managed && delivery::view(&tx, owner, current_time()?)?.is_some_and(|v| v.writer.is_some()) {
         return Err(Failure("writer_unresolved"));
     }
@@ -145,6 +147,9 @@ fn arm(home: &Location, owner: &Authority) -> Result<()> {
         tx.pragma_update(None, "user_version", version | store::RECOVERY)?;
     }
     let ledger = Ledger::load(&tx)?;
+    if let Some(binding) = &id {
+        binding.failure(ledger.committed)?;
+    }
     verify_owner(home, owner)?;
     let now = current_time()?;
     // A future window can be armed in advance. Re-arming never gives
@@ -163,11 +168,13 @@ fn arm(home: &Location, owner: &Authority) -> Result<()> {
     tx.commit()?;
     // Publish the identity last. If interrupted here, automatic admission
     // fails closed. An explicit arm can finish publishing the same ledger.
-    if id.is_none() {
-        if !files::create_new(&home.dir, ID.as_ref(), expected.as_bytes()).map_err(|_| CONTROL)? {
+    if let Some(mut binding) = id {
+        binding.reset(home)?;
+    } else {
+        if enrollment(home)?.is_some() {
             return Err(CONTROL);
         }
-        home.sync_home().map_err(|_| CONTROL)?;
+        retry::publish(home, expected.as_bytes())?;
     }
     Ok(())
 }
@@ -218,7 +225,7 @@ impl Ledger {
     }
 }
 
-fn inspect(home: &Location, db: &Connection, id: Option<&str>) -> Result<Ledger> {
+fn inspect(home: &Location, db: &Connection, id: Option<&Binding>) -> Result<Ledger> {
     if store::raw_version(db)? & store::RECOVERY == 0 {
         return if id.is_some() {
             Err(CONTROL)
@@ -226,7 +233,7 @@ fn inspect(home: &Location, db: &Connection, id: Option<&str>) -> Result<Ledger>
             Ok(Ledger::default())
         };
     }
-    if id != Some(identity(home, db)?.as_str()) {
+    if id.map(|b| &b.id) != Some(&identity(home, db)?) {
         return Err(CONTROL);
     }
     Ledger::load(db)
@@ -236,17 +243,16 @@ fn inspect(home: &Location, db: &Connection, id: Option<&str>) -> Result<Ledger>
 // the same ledger. A missing enrolled database must never become a new one.
 pub(super) fn preflight(home: &Location, owner: &Authority) -> Result<Ledger> {
     permitted(home)?;
-    let ledger = open_ledger(home, owner)?;
+    let ledger = open_ledger(home, owner, enrollment(home)?.as_ref())?;
     ledger.check_source(home, owner)?;
     Ok(ledger)
 }
 
-fn open_ledger(home: &Location, owner: &Authority) -> Result<Ledger> {
-    let id = enrollment(home)?;
+fn open_ledger(home: &Location, owner: &Authority, id: Option<&Binding>) -> Result<Ledger> {
     let path = home.database(false).map_err(|_| INVALID)?;
     let Some(path) = path else {
         if id.is_some() {
-            return Err(INVALID);
+            return Err(store::UNAVAILABLE);
         }
         return Ok(Ledger::default());
     };
@@ -256,7 +262,7 @@ fn open_ledger(home: &Location, owner: &Authority) -> Result<Ledger> {
         return Ok(Ledger::default());
     }
     store::schema(&db, false)?;
-    let ledger = inspect(home, &db, id.as_deref())?;
+    let ledger = inspect(home, &db, id)?;
     if owner.recovery().managed()
         && delivery::view(&db, owner, current_time()?)?.is_some_and(|v| v.writer.is_some())
     {
@@ -270,7 +276,7 @@ fn current_time() -> Result<u64> {
 }
 
 pub(super) fn current(home: &Location, db: &Connection) -> Result<Ledger> {
-    inspect(home, db, enrollment(home)?.as_deref())
+    inspect(home, db, enrollment(home)?.as_ref())
 }
 
 fn verify_owner(home: &Location, owner: &Authority) -> Result<()> {
@@ -287,7 +293,11 @@ pub(super) fn record(home: &Location, db: &Connection, owner: &Authority) -> Res
         return Ok(false);
     }
     verify_owner(home, owner)?;
-    let ledger = current(home, db)?;
+    let binding = enrollment(home)?.ok_or(CONTROL)?;
+    let ledger = inspect(home, db, Some(&binding))?;
+    if !binding.started_at(ledger.committed) {
+        return Err(CONTROL);
+    }
     let now = current_time()?;
     ledger.check(owner, now)?;
     if db.execute(
@@ -298,8 +308,4 @@ pub(super) fn record(home: &Location, db: &Connection, owner: &Authority) -> Res
         return Err(INVALID);
     }
     Ok(policy.remaining(ledger.committed + 1) == Some(0))
-}
-
-pub(super) fn finished(home: &Location, policy: Policy) -> io::Result<bool> {
-    Ok(stopped(home)? || policy.ended(wall()?))
 }

@@ -507,9 +507,9 @@ impl Authority {
         let memory = &self.consent.memory;
         let roots = location
             .roots(&memory.roots)
-            .map_err(|_| io::Error::other("incomplete_scan (invalid or unsafe roots)"))?;
+            .map_err(|e| io::Error::new(e.kind(), "incomplete_scan (invalid or unsafe roots)"))?;
         scan(roots, memory)
-            .map_err(|_| io::Error::other("incomplete_scan (unsafe input or read limit)"))
+            .map_err(|e| io::Error::new(e.kind(), "incomplete_scan (unsafe input or read limit)"))
     }
 
     pub fn scan<'a>(

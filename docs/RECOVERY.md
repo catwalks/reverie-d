@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md)
 
-M8a defines which daemon starts are allowed. A person can exercise the recovery entry point from a terminal. No service, timer, retry loop or background agent is installed. Future user services will start in the owner's session. Native macOS and Windows come first. WSL2 will use the Linux service path once the host starts the distribution.
+M8a defines which daemon starts are allowed. M8b adds bounded retries inside a running observation worker and keeps track of interrupted polls across process restarts. You can exercise recovery from a terminal. No service, timer or background agent is installed. Future user services will start in the owner's session. Native macOS and Windows come first. WSL2 will use the Linux service path once the host starts the distribution.
 
 ## Try it offline
 
@@ -54,11 +54,38 @@ You can arm a future window in advance. Starting early returns `before_window`. 
 - **Stop** with `reverie lifecycle stop`. This persists an independent stop request, even with invalid consent or an unreadable database. A sleeping worker checks at least once per second while scheduled. A poll already reading inputs may finish reading. The final commit and stop are serialized. Check health for lock release before changing the home. A stop never kills another process, cancels a granted writer, erases data or confirms an outcome.
 - **Restart after a stop** by checking the policy and running `reverie lifecycle arm` again. This clears the CLI's stop request without starting a worker. Ctrl+C or process death releases the lock without requesting a durable stop. [Pause and resume](DELIVERY.md#controls) govern spark delivery separately. A stop leaves explicit previews, status, private reviews and reconciliation data available.
 
+## Retries and repair
+
+Only a continuous `reverie daemon --recover` waits and retries automatically. A foreground start without that flag and any `--once` invocation return on the first error. All starts of a managed home respect the same retry limits. An existing manual home keeps its original behavior. No retry can launch an agent or resolve a writer.
+
+The initial experimental limit is **four consecutive failed attempts**. Wait 1 second after the first, 2 after the second and 4 after the third. A successful commit clears the streak. A replacement worker inherits any remaining delay and failure count. Starting during a delay cannot spend another attempt. The worker keeps the daemon lock during waits and checks for a stop and the exclusive end of the study. Each retry revalidates authority, the original home, the database binding and the remaining poll budget. Failed attempts leave the last committed evidence and judgments in place.
+
+| Diagnostic | Operator action |
+| --- | --- |
+| `input_unavailable` | Restore the approved directory or feed at its original location. An absent source aborts the poll. An accessible, empty mirror is valid input. |
+| `storage_busy`, `storage_unavailable` | Resolve contention or restore the original local volume. Recovery never creates a replacement for an enrolled database. |
+| `interrupted` | The previous worker disappeared during an attempt. Start the recovery worker again when permitted. |
+| `invalid_input` | Check the approved mirror, file types, limits and feed syntax. Publish corrected content atomically. |
+| `storage_full` | Free space outside the home. Preserve the database and its rollback journal. |
+| `invalid_state`, `corrupt_state`, `unsupported_state_schema`, `invalid_lifecycle_control` | Keep the worker down. Verify the original home, binding, database and compatible binary. Preserve damaged files for offline recovery. |
+| `clock_rollback` | Check the host clock. A retry cannot start before the failure time. |
+| `authority_changed`, `writer_unresolved` | Review permissions or follow [writer reconciliation](DELIVERY.md#controls). No automatic retry is allowed. |
+
+The first three rows are transient. Invalid input, a full SQLite database and invalid state during a scan require attention immediately. If health reports `repair_required` or `retry_exhausted`, correct the cause, review the policy, then run `reverie lifecycle arm` while idle. Arming checks SQLite with `quick_check`, validates the stored history and binding, and resets the failure count. It also approves the current configuration and clears a CLI stop. It cannot reconstruct damaged data, test a source without reading it or replenish the observation budget. Use `reverie daemon --recover --once` to verify a repair only when a real poll is authorized. A successful check consumes one slot.
+
+An unavailable home or a filesystem that cannot persist the attempt record stops the worker. In that case the diagnostic may only reach stderr. If a process exits, an operator or future service manager must start another process. The retry limit covers unsuccessful observation attempts. A service manager will also need to bound crashes outside a poll.
+
+## Gaps and clock changes
+
+The worker compares elapsed monotonic time with the wall clock during normal waits. A backward step or disagreement over two seconds ends that wait for one fresh evaluation. The [observation clock](OBSERVATION.md#evidence-and-time) preserves evidence ages, applies resume grace and interrupts continuous RAM evidence on a discontinuity. After a failed poll the next successful sample starts under restart grace and cannot complete a sensor run from before the failure. Time spent retrying counts against the original window. Missed intervals never produce synthetic polls.
+
 ## Durable state and compatibility
 
 The first managed arm creates or upgrades `state.db`. A single recovery row holds the approved configuration fingerprint, cumulative count and latest recorded wall time. The [observer](../crates/reverie-cli/src/observer/store.rs) updates the counter in the same SQLite transaction as the poll, including any paired study results. History pruning cannot refund a slot. Keep normal daemon output private even when using `--recover`.
 
-The private `recovery.id` binds the local path to the database salt. A missing database, a mismatched copy or a missing binding blocks recovery. Preserve these files together. If arming was interrupted after the database commit but before creating the binding, verify the original home and run `lifecycle arm` again. The binding cannot detect restoration of an older backup of the same database.
+The private `recovery.id` binds the local path to the database salt. A missing database, a mismatched copy or a missing binding blocks recovery. Preserve these files together. If arming was interrupted after the database commit but before creating the binding, verify the original home and run `lifecycle arm` again. The binding cannot reliably detect restoration of an older backup of the same database.
+
+Before accessing sources, a managed worker atomically replaces the binding with a record containing the same identity, the previous committed count and the attempt number and time. The record is limited to 512 bytes and uses one reserved temporary file, `.recovery.id.pending`. A crash with an unchanged count leaves an interrupted attempt. An increase of one proves the transaction committed, even if the worker died before clearing the record or printing a report. A different count blocks recovery. If SQLite is inaccessible, a recorded storage outage can still survive independently. Keep both files private.
 
 Enrollment sets bit `0x100` in SQLite's schema version while preserving the existing feature versions. Older binaries reject enrolled databases, including after a return to manual mode. Manual homes that have never enrolled retain their existing schema. The independent `STOPPED` entry requires a lifecycle-aware binary. Any entry there blocks startup. Arming clears only a valid, single-link stop file created in the CLI format.
 
@@ -75,13 +102,18 @@ Enrollment sets bit `0x100` in SQLite's schema version while preserving the exis
 
 Inspect `state` and `reason` in the report. The command can successfully report a blocked home. `lock_held` reflects the daemon lock at inspection time. `stop_requested` takes precedence over other reasons. `last_poll_at` is the wall timestamp of the latest committed observation. `polls_remaining` applies to an armed bounded policy. Unavailable fields are null in JSON.
 
-Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. M8b will add retry and persistent fault reporting. Automated retention cleanup and upgrade procedures belong to M8d. Keep the existing M7b one-launch homes on their agreed policy and binary.
+When available, `last_commit_at` gives the wall second recorded while saving the last successful managed decision. `last_timing` and `elapsed_s` describe the clock transition and logical gap leading to that observation. A rollback can make actual downtime unknowable. During a failure, `failure` includes only `kind`, `consecutive` and `at`. `retry_at` gives the next eligible Unix second if one remains inside the window. `retry_wait` blocks an early attempt. `retry_due` means an idle worker can be started again. Optional details are omitted when unavailable.
+
+Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. Automated retention cleanup and upgrade procedures belong to M8d. Keep the existing M7b one-launch homes on their agreed policy and binary.
 
 ## Verify
 
 ```sh
 cargo test --locked -p reverie-core recovery
 cargo test --locked -p reverie-cli --test recovery
+cargo test --locked -p reverie-cli --bin reverie observer::lifecycle
 ```
 
 The [process tests](../crates/reverie-cli/tests/recovery.rs) use disposable homes and real subprocesses. They race a stop against a blocked start, change consent during a transaction, force a failed counter update and check that two competing observers cannot spend the same final slot. The [policy tests](../crates/reverie-core/src/recovery.rs) supply exact times at the window and staleness boundaries.
+
+The [fault injection tests](../crates/reverie-cli/src/observer/lifecycle/tests.rs) terminate worker processes immediately before and after commit. They also constrain SQLite's page count to induce `SQLITE_FULL` without filling a host volume. The process suite temporarily moves a mirror and a database, holds a SQLite write lock, corrupts a feed, interrupts retries and verifies that repair preserves committed history. Fault injection exists only in the unit-test binary.

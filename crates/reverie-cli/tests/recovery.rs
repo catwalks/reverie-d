@@ -90,7 +90,10 @@ fn manual_by_default_health_and_automatic_refusal_never_scan() {
     h.ok(ARM);
     assert!(h.health()["last_poll_at"].is_null());
     assert!(h.invoke(RECOVER, false).contains("incomplete_scan"));
+    assert_eq!(h.health()["failure"]["kind"], "invalid_input");
     h.write("notes/a.md", TASK);
+    assert!(h.invoke(RECOVER, false).contains("repair_required"));
+    h.ok(ARM);
     let first: Value = serde_json::from_str(&h.ok(RECOVER)).unwrap();
     assert_eq!(first["mode"], "observation_only");
     assert_eq!(first["summary"]["clock"]["timing"], "startup");
@@ -241,6 +244,10 @@ fn bounded_slots_survive_pruning_stop_failed_commit_and_process_death() {
     assert_eq!(sequence(), 1);
     assert_eq!(h.health()["polls_remaining"], 2);
     db.execute_batch("DROP TRIGGER refuse").unwrap();
+    assert_eq!(h.health()["failure"]["kind"], "invalid_state");
+    assert!(h.invoke(ONCE, false).contains("repair_required"));
+    h.ok(ARM);
+    assert_eq!(h.health()["polls_remaining"], 2);
     h.ok(ONCE);
     h.ok(STOP);
     h.ok(ARM);
@@ -491,4 +498,237 @@ fn a_foreign_stop_entry_is_never_followed_or_removed() {
     assert!(h.invoke(ONCE, false).contains("stop_requested"));
     assert_eq!(h.read("private"), MARKER);
     assert!(h.path("STOPPED").is_symlink());
+}
+
+fn automatic(h: &Home) -> Running {
+    Running(
+        h.command()
+            .args(["daemon", "--recover", "--json"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    )
+}
+
+fn finish(mut worker: Running, success: bool) -> (String, String) {
+    use std::io::Read;
+    let start = Instant::now();
+    while worker.0.try_wait().unwrap().is_none() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "worker did not stop"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let mut out = String::new();
+    let mut err = String::new();
+    worker
+        .0
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut out)
+        .unwrap();
+    worker
+        .0
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    assert!(!out.contains(MARKER) && !err.contains(MARKER));
+    assert_eq!(worker.0.wait().unwrap().success(), success, "{out} {err}");
+    (out, err)
+}
+
+#[test]
+fn mount_outage_preserves_evidence_and_resumes_once_under_grace() {
+    let h = Home::pair();
+    h.write(
+        POLICY,
+        &h.read(POLICY).replace("interval_s = 60", "interval_s = 1"),
+    );
+    h.bounded(1, now() + 600, 2);
+    h.ok(ARM);
+    let worker = h.start(&["daemon", "--recover", "--json"]);
+    let first = h.health();
+    assert_eq!(first["last_timing"], "startup");
+    let bytes = fs::read(h.path("state.db")).unwrap();
+    fs::rename(h.path("notes"), h.path("offline")).unwrap();
+    wait_until(|| h.health()["failure"]["kind"] == "input_unavailable");
+    let waiting = h.health();
+    assert_eq!(waiting["polls_remaining"], 1);
+    assert_eq!(waiting["last_commit_at"], first["last_commit_at"]);
+    assert_eq!(waiting["failure"]["consecutive"], 1);
+    assert_eq!(
+        waiting["retry_at"].as_u64().unwrap(),
+        waiting["failure"]["at"].as_u64().unwrap() + 1
+    );
+    assert_eq!(bytes, fs::read(h.path("state.db")).unwrap());
+    assert!(h.invoke(RECOVER, false).contains("daemon_already_running"));
+    fs::rename(h.path("offline"), h.path("notes")).unwrap();
+    let (out, err) = finish(worker, true);
+    assert!(err.contains("input_unavailable"));
+    let second: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(second["summary"]["decision"], "resume_grace");
+    assert_eq!(second["summary"]["activity"]["first_seen"], 0);
+    assert_eq!(second["summary"]["activity"]["replayed"], 2);
+    let health = h.health();
+    assert_eq!(health["reason"], "poll_limit");
+    assert_eq!(health["last_timing"], "restart");
+    assert!(health["elapsed_s"].as_u64().unwrap() >= 1);
+    assert!(health["failure"].is_null());
+}
+
+#[test]
+fn exhaustion_survives_process_exit_and_repair_preserves_commit_budget() {
+    let h = Home::pair();
+    h.bounded(1, now() + 600, 2);
+    h.ok(ARM);
+    h.ok(RECOVER);
+    let original = fs::read(h.path("state.db")).unwrap();
+    fs::rename(h.path("notes"), h.path("offline")).unwrap();
+    // --once reports one failed attempt. A subsequent supervisor inherits it.
+    assert!(h.invoke(RECOVER, false).contains("input_unavailable"));
+    assert_eq!(h.health()["failure"]["consecutive"], 1);
+    let (out, err) = finish(automatic(&h), false);
+    assert!(out.is_empty());
+    assert_eq!(err.matches("input_unavailable").count(), 3);
+    assert!(err.contains("retry_exhausted"));
+    let health = h.health();
+    assert_eq!(health["reason"], "retry_exhausted");
+    assert_eq!(health["failure"]["consecutive"], 4);
+    assert!(health["retry_at"].is_null());
+    assert_eq!(fs::read(h.path("state.db")).unwrap(), original);
+    assert!(!h.path(".recovery.id.pending").exists());
+    let marker = h.read("recovery.id");
+    assert!(marker.len() <= 512 && !marker.contains(MARKER));
+    fs::rename(h.path("offline"), h.path("notes")).unwrap();
+    for args in [ONCE, RECOVER] {
+        assert!(h.invoke(args, false).contains("retry_exhausted"));
+    }
+    h.ok(ARM);
+    assert_eq!(h.health()["polls_remaining"], 1);
+    h.ok(RECOVER);
+    assert_eq!(h.health()["polls_remaining"], 0);
+}
+
+#[test]
+fn unavailable_database_is_never_recreated_and_a_stop_wins_during_wait() {
+    let h = Home::pair();
+    h.recovery("mode='resume'");
+    h.ok(ARM);
+    h.ok(RECOVER);
+    fs::rename(h.path("state.db"), h.path("offline")).unwrap();
+    let worker = automatic(&h);
+    wait_until(|| h.health()["failure"]["kind"] == "storage_unavailable");
+    assert!(!h.path("state.db").exists());
+    h.ok(STOP);
+    let (out, _) = finish(worker, true);
+    assert!(out.is_empty());
+    assert!(!h.path("state.db").exists());
+    fs::rename(h.path("offline"), h.path("state.db")).unwrap();
+    assert!(h.invoke(RECOVER, false).contains("stop_requested"));
+    h.ok(ARM);
+    let cycle: Value = serde_json::from_str(&h.ok(RECOVER)).unwrap();
+    assert_eq!(cycle["summary"]["activity"]["replayed"], 2);
+}
+
+#[test]
+fn blocked_database_can_recover_without_duplicate_scans() {
+    let h = Home::pair();
+    h.bounded(1, now() + 600, 1);
+    h.ok(ARM);
+    let db = h.db();
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let worker = automatic(&h);
+    wait_until(|| h.health()["failure"]["kind"] == "storage_busy");
+    db.execute_batch("ROLLBACK").unwrap();
+    let (out, err) = finish(worker, true);
+    assert_eq!(out.lines().count(), 1);
+    assert!(err.contains("storage_busy"));
+    assert_eq!(h.health()["polls_remaining"], 0);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM decisions", [], |r| r.get::<_, u64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn deadlines_and_changed_authority_cancel_scheduled_retries() {
+    for change in [true, false] {
+        let h = Home::pair();
+        h.bounded(1, now() + if change { 600 } else { 3 }, 2);
+        h.ok(ARM);
+        fs::rename(h.path("notes"), h.path("offline")).unwrap();
+        let worker = automatic(&h);
+        wait_until(|| h.health()["failure"]["kind"] == "input_unavailable");
+        if change {
+            h.roots("[]");
+        }
+        let (out, err) = finish(worker, !change);
+        assert!(out.is_empty());
+        if change {
+            assert!(err.contains("authority_changed"), "{err}");
+            assert_eq!(h.health()["reason"], "authority_changed");
+        } else {
+            assert_eq!(h.health()["reason"], "window_closed");
+        }
+        assert!(h.health()["last_poll_at"].is_null());
+    }
+}
+
+#[test]
+fn malformed_feed_requires_repair_and_never_becomes_a_silent_poll() {
+    let h = Home::pair();
+    h.write(POLICY,&format!("{}\n[external]\nfeeds=[{{name='news',namespace='test'}}]\nmax_total_bytes=65536\nmax_items=8\nsignal_cap=0.65\n",h.read(POLICY)));
+    h.bounded(1, now() + 600, 2);
+    h.write(
+        "feeds/news.xml",
+        "<rss version='2.0'><channel></channel></rss>",
+    );
+    h.ok(ARM);
+    h.ok(RECOVER);
+    let original = fs::read(h.path("state.db")).unwrap();
+    h.write("feeds/news.xml", "<rss>CANARY");
+    let (out, err) = finish(automatic(&h), false);
+    assert!(out.is_empty() && err.contains("repair_required"));
+    assert_eq!(h.health()["failure"]["kind"], "invalid_input");
+    assert_eq!(fs::read(h.path("state.db")).unwrap(), original);
+    assert!(h.ok(&["health"]).contains("failure=invalid_input"));
+    h.write(
+        "feeds/news.xml",
+        "<rss version='2.0'><channel></channel></rss>",
+    );
+    h.ok(ARM);
+    h.ok(RECOVER);
+    assert_eq!(h.health()["reason"], "poll_limit");
+}
+
+#[test]
+fn marker_replacement_survives_stale_temp_and_refuses_unsafe_links() {
+    let h = Home::pair();
+    h.bounded(1, now() + 600, 2);
+    h.ok(ARM);
+    h.write(".recovery.id.pending", "interrupted");
+    h.ok(RECOVER);
+    let marker = h.read("recovery.id");
+    let state = fs::read(h.path("state.db")).unwrap();
+    h.write("other", MARKER);
+    fs::hard_link(h.path("other"), h.path(".recovery.id.pending")).unwrap();
+    assert!(
+        h.invoke(RECOVER, false)
+            .contains("invalid_lifecycle_control")
+    );
+    assert_eq!(h.read("other"), MARKER);
+    assert_eq!(h.read("recovery.id"), marker);
+    assert_eq!(fs::read(h.path("state.db")).unwrap(), state);
+    fs::remove_file(h.path(".recovery.id.pending")).unwrap();
+    h.write("recovery.id", "{ CANARY");
+    assert_eq!(h.health()["reason"], "invalid_lifecycle_control");
+    h.invoke(ARM, false);
+    h.invoke(RECOVER, false);
+    assert_eq!(fs::read(h.path("state.db")).unwrap(), state);
 }

@@ -26,7 +26,7 @@ The first status is `unobserved`. The first scan creates `state.db` and records 
 | `reverie daemon` | Scan immediately, then wait after each successful commit. Runs in the foreground until stopped with Ctrl+C or an error. |
 | `reverie daemon --once` | Commit one scan and exit. Each invocation starts a new process and enters startup grace. |
 | `reverie daemon --json` | Write one JSON object per committed scan. Can be combined with `--once`. |
-| [`reverie daemon --recover`](RECOVERY.md) | Start an explicitly armed observation under the same bounds as a foreground start. Manual homes refuse this flag. |
+| [`reverie daemon --recover`](RECOVERY.md) | Start an explicitly armed observation under the same bounds as a foreground start. Retry temporary failures unless `--once` is set. Manual homes refuse this flag. |
 | [`reverie lifecycle stop`](RECOVERY.md#owner-controls) | Request a persistent stop, even while offline. Use `reverie lifecycle arm` after reviewing the policy to permit another start. |
 | [`reverie health --json`](RECOVERY.md#health) | Check lock, last poll time and lifecycle state without showing evidence or private reviews. |
 | `reverie status` | Show the process lock, last committed evidence, candidates and earlier summaries without opening notes or creating state. |
@@ -54,7 +54,7 @@ grace_s = 30
 
 All values are integers. The interval is 1–86,400 seconds. Grace is 0–86,400 seconds. Retention and count limits must be positive. The defaults are experimental. The seed has no effect on M3 sampling or scoring.
 
-- **Input limits** bound directory entries, files, bytes and fragments on every poll. A complete scan is needed to notice deletion and checked tasks, including copies in other notes. An incomplete scan stops the daemon without replacing a committed snapshot.
+- **Input limits** bound directory entries, files, bytes and fragments on every poll. A complete scan is needed to notice deletion and checked tasks, including copies in other notes. An incomplete scan leaves the previous snapshot intact. Only continuous [managed recovery](RECOVERY.md#retries-and-repair) can retry a temporary failure.
 - **`sample_size`** limits newly admitted origins per poll. Pending origins are considered oldest first, with stable normalized order for simultaneous arrivals. The first scan that saw a fragment sets its age, even if its first match is delayed. Previously admitted origins are revalidated each poll.
 - **`max_traces`** bounds retained origin–card measurements. Newer measurements take priority, then stronger signals, lower origin numbers and card ID. When space becomes available a still-present fragment can contribute again at its original age.
 - **`retention_s`** sets an exclusive evidence deadline from first sight. Tightening the window shortens existing deadlines. Increasing it never extends an existing deadline. Expired evidence contributes nothing.

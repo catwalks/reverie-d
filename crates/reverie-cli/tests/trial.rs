@@ -76,7 +76,20 @@ fn one_confirmed_grant_and_a_routine_have_separate_labels_without_training() {
     let wake = questions[1]["id"].as_str().unwrap();
     let baseline = h.delivery();
     assert_eq!(baseline["spent"], 1);
-    assert_eq!(baseline["threshold"], 0.75);
+    // The idempotent feedback retry may cross a clock tick. Only the
+    // original dismissal trains the threshold, which then relaxes normally.
+    let elapsed: u64 = db(&h)
+        .query_row(
+            "SELECT json_extract(state,'$.clock.at')-completed_at
+         FROM coordinator CROSS JOIN receipts WHERE generation=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let parameters = reverie_core::PARAMETERS;
+    let expected = parameters.baseline
+        + 0.05 * (-(elapsed as f64) / parameters.recovery_half_life_s as f64).exp2();
+    assert!((baseline["threshold"].as_f64().unwrap() - expected).abs() < 1e-12);
     assert!(
         h.invoke(&["trial", "answer", wake, "--label", "useful"], false)
             .contains("interruption_required")

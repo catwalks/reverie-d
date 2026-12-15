@@ -21,14 +21,44 @@ use super::shadow::IssueSample;
 use crate::files::Location;
 use crate::home::{self, Authority};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Failure(pub(super) &'static str);
 pub(super) type Result<T> = std::result::Result<T, Failure>;
 pub(super) const INVALID: Failure = Failure("invalid_or_unavailable_state");
+pub(super) const BUSY: Failure = Failure("storage_busy");
+pub(super) const UNAVAILABLE: Failure = Failure("storage_unavailable");
+pub(super) const FULL: Failure = Failure("storage_full");
+pub(super) const CORRUPT: Failure = Failure("corrupt_state");
+pub(super) const MISSING: Failure = Failure("incomplete_scan (input_unavailable)");
+pub(super) const BAD_NOTES: Failure = Failure("incomplete_scan (invalid or unsafe notes)");
+pub(super) const BAD_FEED: Failure = Failure("incomplete_scan (invalid or unsafe feed)");
+pub(super) const FRAGMENTS: Failure = Failure("incomplete_scan (fragment_limit)");
+
+impl Failure {
+    pub(super) fn input(error: io::Error, invalid: Self) -> Self {
+        use io::ErrorKind::*;
+        match error.kind() {
+            NotFound
+            | Interrupted
+            | WouldBlock
+            | TimedOut
+            | NotConnected
+            | StaleNetworkFileHandle => MISSING,
+            _ => invalid,
+        }
+    }
+}
 
 impl From<rusqlite::Error> for Failure {
-    fn from(_: rusqlite::Error) -> Self {
-        INVALID
+    fn from(error: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::*;
+        match error.sqlite_error_code() {
+            Some(DatabaseBusy | DatabaseLocked) => BUSY,
+            Some(DiskFull) => FULL,
+            Some(DatabaseCorrupt | NotADatabase) => CORRUPT,
+            Some(SystemIoFailure | CannotOpen) => UNAVAILABLE,
+            _ => INVALID,
+        }
     }
 }
 impl From<serde_json::Error> for Failure {
@@ -129,6 +159,8 @@ pub(super) fn load(db: &Connection) -> Result<History> {
 // without coverage tags remain readable but do not count as agreements.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Recorded<T> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit_at: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     observation_scope: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -333,6 +365,12 @@ pub(super) fn record_decision(
         params![
             now,
             serde_json::to_string(&Recorded {
+                commit_at: owner
+                    .recovery()
+                    .managed()
+                    .then(super::wall)
+                    .transpose()
+                    .map_err(|_| Failure("invalid_clock"))?,
                 observation_scope: (cycle.mode == "observation_only").then(|| owner.scope.clone()),
                 issue,
                 summary: &cycle.summary,
@@ -361,6 +399,8 @@ pub(super) fn observe(
         .map_err(|_| INVALID)?
         .ok_or(INVALID)?;
     let mut db = open(&path, true)?;
+    #[cfg(test)]
+    lifecycle::tests::limit_pages(&db);
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     schema(&tx, create)?;
     // Publish the extra in-memory series only after its poll commits.
@@ -382,7 +422,11 @@ pub(super) fn observe(
     }
     let _guard = lifecycle::commit_guard(location)?;
     let exhausted = lifecycle::record(location, &tx, owner)?;
+    #[cfg(test)]
+    lifecycle::tests::checkpoint("before");
     tx.commit()?;
+    #[cfg(test)]
+    lifecycle::tests::checkpoint("after");
     *session = next;
     Ok((cycle, exhausted))
 }
@@ -475,7 +519,7 @@ pub(super) fn scan(
         Some(
             config
                 .read(location)
-                .map_err(|_| Failure("incomplete_scan (invalid or unsafe feed)"))?,
+                .map_err(|e| Failure::input(e, BAD_FEED))?,
         )
     } else {
         None
@@ -483,7 +527,7 @@ pub(super) fn scan(
     let mut scan = owner.scan(notes, &salt, roots != owner.roots);
     scan.feeds = feeds.as_ref();
     let project_error = |error| match error {
-        Error::FragmentLimit => Failure("incomplete_scan (fragment_limit)"),
+        Error::FragmentLimit => FRAGMENTS,
         _ => INVALID,
     };
     let cycle = match mode {

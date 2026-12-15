@@ -438,7 +438,7 @@ $REVERIE_HOME/
 ├── outbox/           # Optional M4 reach_out event view
 ├── leases/           # Daemon lock and short-lived lifecycle commit lock
 ├── STOPPED           # Optional persistent daemon stop
-├── recovery.id       # Enrolled home and database binding
+├── recovery.id       # Enrolled home, database binding and current attempt
 └── logs/             # Bounded operational diagnostics
 ```
 
@@ -455,4 +455,4 @@ $REVERIE_HOME/
 7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
 9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. The M7b observation pilot is authorized. A supervised trial requires separate permission.
-10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Retry management and user services remain planned.
+10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. User services remain planned.

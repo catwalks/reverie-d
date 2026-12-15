@@ -136,6 +136,7 @@ const RESERVED: &[&str] = &[
     "paused",
     "stopped",
     "recovery.id",
+    ".recovery.id.pending",
     "state",
     "config",
     "output",
