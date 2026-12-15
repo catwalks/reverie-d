@@ -1,86 +1,92 @@
 # Reverie-d
 
-[![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
+**A subconscious daemon for AI agents.**
 
-Reverie-d explores when a connection between memories or outside changes is worth waking an idle agent for. The CLI can run eight reference scenarios and three optional channel experiments, preview a local Markdown snapshot, observe authorized notes over time and coordinate cooperating writers on one host. Observation is the default. Launching an agent requires a separate owner opt-in and an explicit client command.
+**English** · [简体中文](README.zh-CN.md) | [Quickstart](#quickstart) · [Manifesto](docs/MANIFESTO.md) · [Documentation](#documentation) · [Releases](https://github.com/catwalks/reverie-d/releases)
 
-## Try a read-only preview
+*What happens between prompts?*
 
-From the repository root with stable Rust installed, use a disposable home. In a POSIX shell, run
+Reverie-d runs locally. It revisits an agent’s open questions, looks for connections in notes you approve, and decides when a new clue warrants waking the agent. By default, it only observes.
+
+An [open-source project](https://github.com/catwalks/reverie-d) from [varspool.org](https://varspool.org/).
+
+## Quickstart
+
+> Why does the nightly backup fail after the computer goes to sleep?
+
+In the built-in `resume` simulation, an agent leaves that question in a note (`A`). An hour later, a feed item (`B`) mentions scheduled jobs that span a sleep and wake cycle. Is that enough to wake the agent?
+
+If `reverie` is on your `PATH`, run the simulation directly.
+
+```sh
+reverie sim --scenario resume --seed 42 --trace
+```
+
+With stable Rust and Cargo, you can run the same scenario from the repository root.
+
+```sh
+cargo run --locked -- sim --scenario resume --seed 42 --trace
+```
+
+Cargo may download dependencies on the first build. The simulation runs offline with synthetic data. It needs no API key, personal notes or running agent.
+
+Look for these lines under `resume/linked`.
+
+```text
+    0.800  jobs/resume  ExternalOnly  [B]
+    0.750  jobs/resume + loops/backup  Winner  [A, B]
+```
+
+The feed item scores highest, but the policy forbids waking on external evidence alone. The connection to the backup question qualifies for one simulated wake. When the same item appears again, it adds no new evidence. Reverie-d stays quiet.
+
+### Try a read-only preview
+
+From the repository root in a POSIX shell, create a temporary home and preview its first decision.
 
 ```sh
 export REVERIE_HOME="$(mktemp -d)"
 cargo run --locked -- init --seed 42
 cargo run --locked -- dry-run --trace
-cargo run --locked -- dry-run --json
 ```
 
-The first result is `quiet  no_memory_files`. Initialization creates a restrictive policy, a fixed decay profile and nine editable basal cards. Each dry run evaluates one fresh snapshot and exits without writing state or waking an agent.
+Expect `quiet  no_memory_files`. A fresh home has no permission to read your notes. Follow the [two-note example](docs/PROJECTION.md#approved-card-revisions) to reproduce the backup connection with local Markdown.
 
-Follow the [projection guide](docs/PROJECTION.md) to approve two cards and authorize a notes mirror. To run the example and its revocation checks entirely in a test fixture, use `cargo test --locked -p reverie-cli --test projection reproducible_pair_and_retractions`.
+## How it works
 
-## Observe over time
+You define **cards** for questions and concepts, including the phrases that match them. Reverie-d weighs independent clues, discounts older evidence and gives recently handled topics less weight. Each decision can propose at most one connection, called a *spark*.
 
-Using the same disposable home, run
-
-```sh
-cargo run --locked -- daemon --once
-cargo run --locked -- status --json
+```mermaid
+flowchart TD
+    M[Matching cards] --> G{Worth a wake?}
+    H[History and limits] --> G
+    G -->|No| Q[Stay quiet]
+    G -->|Yes| P[Propose one spark]
 ```
 
-The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has no authorized notes. For continuous observation, run `cargo run --locked -- daemon` in the foreground and use Ctrl+C to stop it. Each process starts with a 30-second grace period, including `--once`. [The observation guide](docs/OBSERVATION.md) covers sampling, replay, privacy and a worked example.
+### Privacy and control
 
-Run `cargo run --locked -- health --json` for local operational health. Homes default to manual starts. [Recovery controls](docs/RECOVERY.md) add a persistent stop and an opt-in, observation-only restart path. You can bound a run by an absolute time window and a cumulative poll limit. A continuous `daemon --recover` retries temporary outages with [bounded backoff](docs/RECOVERY.md#retries-and-repair). Health reports the latest timing gap and any unresolved failure. The experimental [user service](docs/SERVICE.md) can start an armed observer at login. Installation is separate and optional. [Observation maintenance](docs/MAINTENANCE.md) adds offline pruning, withdrawal, fixed deletion deadlines for disposable studies and a rollback path for other upgraded observation homes. The [qualification log](docs/QUALIFICATION.md) lists tested environments and the remaining checks before unattended use.
+- `dry-run` evaluates one snapshot without writing history, spending a wake budget or learning from the preview.
+- `daemon` keeps bounded history locally. [Feed snapshots](docs/SOURCES.md) and [RAM measurements](docs/SOMATIC.md) each require explicit permission and run only in observation mode.
+- Launching an agent requires separate permission and an explicit command. The [supervised Codex CLI integration](docs/HARNESS.md) can incur model charges.
 
-To compare external observations with memory alone, try `cargo run --locked -- sim --scenario sources --model both --seed 42 --trace`. The [M6a guide](docs/SOURCES.md#try-two-local-mirrors) runs a local RSS and Atom example. Feed observation requires explicit permission and runs only with delivery disabled.
+## Documentation
 
-To test sustained physical measurements without sampling the host, run `cargo run --locked -- sim --scenario somatic --model both --seed 42 --trace`. The [M6b guide](docs/SOMATIC.md) explains opt-in RAM observation, separate emergency thresholds and the difference between a proposal and a simulated grant.
+**v0.0.1 is an experimental developer preview.** Real-world calibration and [unattended operation](docs/QUALIFICATION.md) are still under evaluation.
 
-Run `cargo run --locked -- sim --scenario mixed --model both --seed 42` to compare memory alone, memory with feeds, memory with RAM and all three together. The [M6c results](docs/MIXED.md) show how an extra wake can use a slot needed later. The daemon can observe both optional sources together with separate permission for each. Delivery stays disabled.
+| I want to… | Start here |
+| --- | --- |
+| Understand the design | [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) |
+| Explore the evidence | [Simulation results](docs/SIMULATION.md) · [Mixed inputs](docs/MIXED.md) · [Repeat wakes](docs/RECURRENCE.md) |
+| Observe my notes | [Markdown setup](docs/PROJECTION.md) · [Observation](docs/OBSERVATION.md) · [Private review](docs/EXPERIMENT.md) |
+| Connect an agent | [Local delivery](docs/DELIVERY.md) · [Supervised sessions](docs/HARNESS.md) · [Trial guide](docs/TRIAL.md) |
+| Manage a local installation | [Recovery](docs/RECOVERY.md) · [Login services](docs/SERVICE.md) · [Retention and withdrawal](docs/MAINTENANCE.md) |
 
-## Compare proposals privately
+## Contributing
 
-An opt-in [field experiment](docs/EXPERIMENT.md) evaluates memory alone and each authorized channel combination during the same observation. Use `reverie review` to judge sampled opportunities, including ones the gate passed over. Use `reverie shadow --channels` to compare the results. Reviews never change eligibility or start an agent. [Try the offline example](docs/EXPERIMENT.md#try-it-offline) in a disposable home.
+[![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-## Exercise local delivery
+See [Contributing](CONTRIBUTING.md) for build and test instructions. Please [report security issues privately](SECURITY.md). Reverie-d is licensed under the [Apache License 2.0](LICENSE).
 
-The [M4 guide](docs/DELIVERY.md) walks through a grant, a feedback retry and recovery from an uncertain writer in a disposable home. The coordinator shares one writer slot across interactive, manual, subscriber, inbox and hook stand-ins. It never runs a real hook or sends a notification.
+## Acknowledgments
 
-To run the process race and crash tests in isolated homes, use
-
-```sh
-cargo test --locked -p reverie-cli --test delivery
-cargo test --locked -p reverie-cli --bin reverie observer::delivery
-```
-
-## Try a supervised identity
-
-The [M7c trial guide](docs/TRIAL.md) includes a disposable offline comparison. Use `reverie trial` to record routine wakes, review confirmed sparks and sampled opportunities, and compare usefulness, misses, dismissals and human interruptions. This requires a separate opt-in from the observation study.
-
-The [M5 guide](docs/HARNESS.md) starts with a disposable workspace. Use `reverie shadow` to compare observation-only proposals with routine wake times. For homes already using local delivery, [`reverie shadow --issue`](docs/RECURRENCE.md#issue-shadow) flags possible repeats without changing which sparks run. With owner approval, `reverie wrap -- codex` holds the interactive lease and `reverie codex` competes for that same slot to handle at most one spark. The daemon never starts a session automatically. Codex can use a model provider and incur charges.
-
-Run `cargo test --locked -p reverie-cli --test harness` to exercise the integration offline with a local stand-in.
-
-## Try the simulator
-
-From the repository root with stable Rust and Cargo installed, run the worked example and then the full comparison.
-
-```sh
-cargo run --locked -- sim --scenario resume --model both --seed 42 --trace
-cargo run --locked --release -- sim --model both --seed 42 --json > target/comparison.json
-cargo test --locked --workspace
-```
-
-Cargo fetches build dependencies on the first build. The simulator runs offline. The JSON contains deterministic decisions and metrics. Timing and peak heap measurements go to standard error.
-
-See the [simulation guide and results](docs/SIMULATION.md) · [仿真说明与结果](docs/zh/SIMULATION.zh-CN.md).
-
-[Roadmap](docs/ROADMAP.md) · [Manifesto](docs/MANIFESTO.md) · [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md)
-
-## Project resources
-
-See [Contributing](CONTRIBUTING.md) for development and release instructions,
-[Releases](https://github.com/catwalks/reverie-d/releases) for published builds,
-and [Security](SECURITY.md) for private vulnerability reporting.
-
-Reverie-d is licensed under the [Apache License 2.0](LICENSE).
+Reverie-d is part of [varspool.org](https://varspool.org/). We thank ConstaVitality for developing and sponsoring varspool.org.

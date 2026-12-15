@@ -19,7 +19,7 @@ target = os.environ["TARGET"]
 windows = "windows" in target
 binary = Path("target/release") / (f"{cli}.exe" if windows else cli)
 files = [binary, Path("LICENSE")]
-files.extend(p for p in (Path("README.md"), Path("NOTICE")) if p.is_file())
+files.extend(p for p in (Path("README.md"), Path("README.zh-CN.md"), Path("NOTICE")) if p.is_file())
 Path("dist").mkdir(exist_ok=True)
 base = f"dist/reverie-d-{version}-{target}"
 if windows:
