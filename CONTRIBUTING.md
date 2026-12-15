@@ -10,14 +10,13 @@ all checks pass and conversations are resolved.
 ## Rust checks
 
 Use stable Rust with rustfmt and Clippy. Commit the root Cargo.toml and
-Cargo.lock together. The package workflow expects a binary named reverie-d.
-Until the first crate lands, CI exercises packaging on a disposable Cargo
-example. Release builds always require real sources.
+Cargo.lock together. The release archives use the project name `reverie-d`
+and contain the `reverie` CLI (`reverie.exe` on Windows).
 
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo test --locked --workspace
-    cargo build --locked --release --bin reverie-d
+    cargo build --locked --release --bin reverie
 
 ## Maintainer release checklist
 
