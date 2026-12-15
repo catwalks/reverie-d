@@ -1,4 +1,4 @@
-"""Build and test a release archive from the native Cargo release build."""
+"""Build and test a native release archive."""
 
 import json
 import os
@@ -10,6 +10,30 @@ import zipfile
 
 from notices import collect
 from smoke import verify
+
+
+def build_cli(binary, target):
+    # Rust panic locations can include the absolute registry path. Use the
+    # encoded form so a space in a directory stays part of the same flag.
+    home = Path.home()
+    cargo = Path(os.environ.get("CARGO_HOME") or home / ".cargo").absolute()
+    paths = [(home, "/build/home"), (cargo, "/build/cargo"), (Path.cwd(), "/build/reverie-d")]
+    flags = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
+    args = flags.split("\x1f") if flags else os.environ.get("RUSTFLAGS", "").split()
+    for path, replacement in paths:
+        for prefix in sorted({str(path), path.as_posix()}):
+            args.append(f"--remap-path-prefix={prefix}={replacement}")
+    if target.endswith("windows-msvc"):
+        args.append("-Clink-arg=/PDBALTPATH:%_PDB%")
+    subprocess.run(
+        ["cargo", "build", "--locked", "--release", "--bin", "reverie"],
+        env=dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(args)), check=True,
+    )
+    data = binary.read_bytes()
+    for path in (home, cargo):
+        for prefix in {str(path) + os.sep, path.as_posix() + "/"}:
+            if prefix.encode() in data or prefix.encode("utf-16-le") in data:
+                raise ValueError("Binary still contains a local home path")
 
 
 def package(target):
@@ -28,6 +52,7 @@ def package(target):
 
     windows = "windows" in target
     binary = Path(metadata["target_directory"]) / "release" / ("reverie.exe" if windows else "reverie")
+    build_cli(binary, target)
     dist = Path("dist")
     dist.mkdir(exist_ok=True)
     name = f"reverie-d-{tag}-{target}" + (".zip" if windows else ".tar.gz")

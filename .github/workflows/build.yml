@@ -45,15 +45,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Check, test and build
+      - name: Check and test
         env:
           CARGO_TARGET_DIR: target
         run: |
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
-          cargo build --locked --release --bin reverie
-      - name: Package and smoke-test the extracted CLI
+      - name: Build, package and smoke-test the extracted CLI
         env:
           RELEASE: ${{ inputs.release }}
           TARGET: ${{ matrix.target }}
