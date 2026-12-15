@@ -233,6 +233,7 @@ fn failed_poll_and_shared_pruning_cannot_complete_a_series() {
         let result = poll(
             &h,
             &mut experiment::Session::default(),
+            false,
             || {
                 Ok(Reading {
                     wall: 106,
@@ -282,6 +283,7 @@ fn paired(
     let (cycle, _) = poll(
         h,
         session,
+        false,
         || Ok(Reading { wall, elapsed }),
         |_| {
             sampled += 1;

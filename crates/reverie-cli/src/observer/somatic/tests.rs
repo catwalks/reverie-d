@@ -72,6 +72,7 @@ fn scan(h: &Location, wall: u64, elapsed: Option<u64>, value: Option<f64>) -> Cy
     let c = poll(
         h,
         &mut experiment::Session::default(),
+        false,
         || Ok(Reading { wall, elapsed }),
         |_| value,
     )
@@ -98,6 +99,7 @@ fn expect_no_read(h: &Location, wall: u64) -> Cycle {
     poll(
         h,
         &mut experiment::Session::default(),
+        false,
         || {
             Ok(Reading {
                 wall,

@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
-**Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7c](TRIAL.md) measures supervised delivery and routine wake outcomes in a separate opt-in home. Network acquisition and service installation remain planned.
+**Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7c](TRIAL.md) measures supervised delivery and routine wake outcomes in a separate opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. Network acquisition and service installation remain planned.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -337,6 +337,7 @@ Available offline
 - [`reverie init --seed <seed>`](PROJECTION.md) creates missing files, including the fixed v1 profile and approvals for newly created stock cards.
 - [`reverie dry-run [--trace | --json]`](PROJECTION.md) previews a fresh memory snapshot without persistent changes or delivery.
 - [`reverie daemon [--once] [--json]`](OBSERVATION.md) observes approved local memory and commits a bounded SQLite snapshot.
+- [`reverie lifecycle arm` and `reverie lifecycle stop`](RECOVERY.md) control daemon starts. `reverie daemon --recover` requires armed observation authority. `reverie health` reports local operational state without disclosing decisions.
 - [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
 - [`reverie shadow`](HARNESS.md#compare-before-launching) compares retained observation-only polls with routine wake times.
@@ -430,12 +431,14 @@ $REVERIE_HOME/
 ├── consent.toml      # Owner-controlled sensory, history, external, and wake_hook permissions
 ├── temperament.toml  # Agent-controlled seed-derived endocrine constants & gate config
 ├── lexicon/          # Agent-deployed & continuously evolved trusted concept cards (*.md)
-├── state.db          # M3 observations and optional M4 delivery state, events and receipts
+├── state.db          # Observations and optional delivery, study and recovery state
 ├── sparks.jsonl      # Recoverable, sanitized audit export
 ├── reverie.sock      # Local NDJSON IPC (named pipe on Windows)
 ├── inbox/            # Discoverable offers, no grant credentials
 ├── outbox/           # Optional M4 reach_out event view
-├── leases/           # M3 daemon instance lock (active.lock)
+├── leases/           # Daemon lock and short-lived lifecycle commit lock
+├── STOPPED           # Optional persistent daemon stop
+├── recovery.id       # Enrolled home and database binding
 └── logs/             # Bounded operational diagnostics
 ```
 
@@ -451,4 +454,5 @@ $REVERIE_HOME/
 6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently.
 7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
-9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. Participant recruitment and supervised trials remain open.
+9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. The M7b observation pilot is authorized. A supervised trial requires separate permission.
+10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Retry management and user services remain planned.

@@ -9,6 +9,7 @@ use reverie_core::delivery;
 use reverie_core::projection::history::{Limits, Scan};
 use reverie_core::projection::somatic;
 use reverie_core::projection::{Blocks, Error, Lexicon, Report, revision, valid_id};
+use reverie_core::recovery;
 use serde::{Deserialize, Serialize};
 
 use crate::feeds::External;
@@ -57,6 +58,7 @@ outbox = false
 
 # Optional paired observation and private reviews are described in docs/EXPERIMENT.md.
 # Direct RAM observation and emergency settings are optional. See docs/SOMATIC.md.
+# Automatic observation recovery requires a separate opt-in. See docs/RECOVERY.md.
 # [harness]
 # workspace = "/absolute/path/to/disposable-identity"
 # interactive = "/absolute/path/to/codex"
@@ -107,6 +109,8 @@ struct Consent {
     experiment: Option<Experiment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     trial: Option<reverie_core::projection::trial::Policy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery: Option<recovery::Policy>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -225,7 +229,7 @@ fn config<T: serde::de::DeserializeOwned>(
     toml::from_str(&text).map_err(|_| io::Error::other(error))
 }
 
-fn policy(home: &Dir) -> io::Result<Consent> {
+fn policy(home: &Dir) -> io::Result<(Consent, Temperament)> {
     let mut consent: Consent = config(home, "consent.toml", "invalid_consent")?;
     if let Some(harness) = &consent.harness {
         if !harness.valid() {
@@ -259,6 +263,11 @@ fn policy(home: &Dir) -> io::Result<Consent> {
     {
         return Err(io::Error::other("invalid_consent"));
     }
+    if let Some(p) = consent.recovery
+        && (!p.valid() || (p.managed() && consent.delivery.enabled()))
+    {
+        return Err(io::Error::other("invalid_consent"));
+    }
     let m = &consent.memory;
     if consent.version != 1
         || !consent.observation.valid()
@@ -277,16 +286,11 @@ fn policy(home: &Dir) -> io::Result<Consent> {
     {
         return Err(io::Error::other("invalid_consent"));
     }
-    match home.symlink_metadata("PAUSED") {
-        Ok(_) => consent.gate.paused = true,
-        Err(e) if e.kind() == ErrorKind::NotFound => (),
-        Err(_) => return Err(io::Error::other("invalid_consent")),
-    }
     let profile: Temperament = config(home, "temperament.toml", "invalid_temperament")?;
     if profile != Temperament::fixed(profile.seed) {
         return Err(io::Error::other("invalid_temperament"));
     }
-    Ok(consent)
+    Ok((consent, profile))
 }
 
 fn card_path(lexicon: &Dir, id: &str, create: bool) -> io::Result<(Dir, String)> {
@@ -412,13 +416,29 @@ pub struct Authority {
     pub cards: Lexicon,
     pub scope: String,
     pub roots: String,
+    pub recovery_scope: Option<String>,
 }
 
 pub fn authority(location: &Location) -> io::Result<Authority> {
-    let consent = policy(&location.dir)?;
+    let (mut consent, profile) = policy(&location.dir)?;
     let (cards, pins) = files::child(&location.dir, "lexicon".as_ref(), false)
         .and_then(|dir| lexicon(&dir))
         .map_err(|_| io::Error::other("invalid_approved_snapshot"))?;
+    // A temporary delivery pause affects decisions but does not change
+    // which reviewed configuration the owner has armed.
+    let recovery_scope = if consent.recovery.is_some_and(recovery::Policy::managed) {
+        Some(revision(
+            &serde_json::to_string(&(&consent, &profile, &pins))
+                .map_err(|_| io::Error::other("invalid_consent"))?,
+        ))
+    } else {
+        None
+    };
+    match location.dir.symlink_metadata("PAUSED") {
+        Ok(_) => consent.gate.paused = true,
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        Err(_) => return Err(io::Error::other("invalid_consent")),
+    }
     // Neither private paths nor card bodies go into the database.
     let scope = revision(
         &serde_json::to_string(&(&consent, &pins))
@@ -433,10 +453,14 @@ pub fn authority(location: &Location) -> io::Result<Authority> {
         cards,
         scope,
         roots,
+        recovery_scope,
     })
 }
 
 impl Authority {
+    pub fn recovery(&self) -> recovery::Policy {
+        self.consent.recovery.unwrap_or_default()
+    }
     pub fn mode(&self) -> &'static str {
         if self.consent.harness.is_some() {
             "harness"

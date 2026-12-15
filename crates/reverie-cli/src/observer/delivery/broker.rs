@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
+use super::super::lifecycle;
 use super::super::shadow::{IssueSample, Stage};
 use super::super::store::{self, Failure, INVALID, Result};
 use super::protocol::{Proof, Reply, Request};
@@ -341,6 +342,7 @@ pub(super) fn transact(
     action: Action,
     lease_deadline: Option<Instant>,
 ) -> Result<Commit> {
+    lifecycle::permitted(location)?;
     let path = location
         .database(true)
         .map_err(|_| INVALID)?
@@ -356,7 +358,7 @@ pub(super) fn transact(
     if !store::coordinated(&tx)? {
         let schema = store::version(&tx)?;
         tx.execute_batch(include_str!("schema.sql"))?;
-        tx.pragma_update(None, "user_version", schema + 1)?;
+        store::set_version(&tx, schema + 1)?;
         tx.execute(
             "INSERT INTO coordinator VALUES(1,?,NULL,1)",
             [serde_json::to_string(&Coordinator::default())?],
@@ -387,6 +389,7 @@ pub(super) fn transact(
         policy.permits(*writer) && state.available().is_ok() && state.offer().is_some_and(|o|o.offer_id==*offer_id));
     let frame = (poll || claim).then(|| state.frame());
     let cycle = if let Some(frame) = frame.as_ref() {
+        lifecycle::permitted(location)?;
         let notes = owner
             .notes(location)
             .map_err(|_| Failure("incomplete_scan"))?;
@@ -452,6 +455,7 @@ pub(super) fn transact(
         .handled
         .retain(|t| t.cards.iter().all(|id| owner.cards.approved(id)));
     record(&tx, &state, &owner, &state.events, dirty || poll)?;
+    let _guard = lifecycle::commit_guard(location)?;
     if matches!(reply, Reply::Granted { .. })
         && home::authority(location)
             .map_err(|_| Failure("authority_changed"))?

@@ -30,6 +30,8 @@ cargo run --locked -- status --json
 
 The daemon writes bounded history to `$REVERIE_HOME/state.db`. A fresh home has no authorized notes. For continuous observation, run `cargo run --locked -- daemon` in the foreground and use Ctrl+C to stop it. Each process starts with a 30-second grace period, including `--once`. [The observation guide](docs/OBSERVATION.md) covers sampling, replay, privacy and a worked example.
 
+Run `cargo run --locked -- health --json` for local operational health. Homes default to manual starts. [Recovery controls](docs/RECOVERY.md) add a persistent stop and an opt-in, observation-only restart path. You can bound a run by an absolute time window and a cumulative poll limit. User service installation is planned.
+
 To compare external observations with memory alone, try `cargo run --locked -- sim --scenario sources --model both --seed 42 --trace`. The [M6a guide](docs/SOURCES.md#try-two-local-mirrors) runs a local RSS and Atom example. Feed observation requires explicit permission and runs only with delivery disabled.
 
 To test sustained physical measurements without sampling the host, run `cargo run --locked -- sim --scenario somatic --model both --seed 42 --trace`. The [M6b guide](docs/SOMATIC.md) explains opt-in RAM observation, separate emergency thresholds and the difference between a proposal and a simulated grant.

@@ -16,6 +16,7 @@ use reverie_core::projection::sources::{MAX_IDENTITIES, Occurrence};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
 use super::experiment::{self, Session};
+use super::lifecycle;
 use super::shadow::IssueSample;
 use crate::files::Location;
 use crate::home::{self, Authority};
@@ -60,9 +61,9 @@ pub(super) fn open(path: &Path, write: bool) -> Result<Connection> {
 
 pub(super) fn schema(db: &Connection, create: bool) -> Result<()> {
     let id: u32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-    let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let version = raw_version(db)?;
     match (id, version) {
-        (0x52565244, 1..=8 | 10) => Ok(()),
+        (0x52565244, v) if matches!(v & !RECOVERY, 1..=8 | 10) => Ok(()),
         (0, 0)
             if create
                 && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
@@ -353,14 +354,15 @@ pub(super) fn observe(
     reading: Reading,
     ratio: Option<f64>,
     session: &mut Session,
-) -> Result<Cycle> {
+) -> Result<(Cycle, bool)> {
+    let create = !owner.recovery().managed();
     let path = location
-        .database(true)
+        .database(create)
         .map_err(|_| INVALID)?
         .ok_or(INVALID)?;
     let mut db = open(&path, true)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    schema(&tx, true)?;
+    schema(&tx, create)?;
     // Publish the extra in-memory series only after its poll commits.
     let mut next = session.for_owner(owner);
     let cycle = scan(
@@ -378,13 +380,28 @@ pub(super) fn observe(
     if coordinated(&tx)? {
         tx.execute("UPDATE coordinator SET frame=NULL", [])?;
     }
+    let _guard = lifecycle::commit_guard(location)?;
+    let exhausted = lifecycle::record(location, &tx, owner)?;
     tx.commit()?;
     *session = next;
-    Ok(cycle)
+    Ok((cycle, exhausted))
+}
+
+// Recovery adds an independent ledger without forcing feed, experiment or
+// coordinator migrations. Older binaries reject every enrolled version.
+pub(super) const RECOVERY: u32 = 0x100;
+
+pub(super) fn raw_version(db: &Connection) -> Result<u32> {
+    Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
 
 pub(super) fn version(db: &Connection) -> Result<u32> {
-    Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    Ok(raw_version(db)? & !RECOVERY)
+}
+
+pub(super) fn set_version(db: &Connection, base: u32) -> Result<()> {
+    db.pragma_update(None, "user_version", base | (raw_version(db)? & RECOVERY))?;
+    Ok(())
 }
 
 // Versions come in pairs, preserving the optional coordinator. All schema
@@ -415,7 +432,7 @@ fn prepare(db: &Connection, owner: &Authority) -> Result<()> {
         if current < level && level <= target {
             db.execute_batch(sql)?;
             current += 2;
-            db.pragma_update(None, "user_version", current)?;
+            set_version(db, current)?;
         }
     }
     if current >= 7 && owner.experiment().is_none() {
@@ -453,6 +470,7 @@ pub(super) fn scan(
         })?;
     let mut history = load(tx)?;
     let feeds = if let Some(config) = owner.external() {
+        lifecycle::current(location, tx)?.check_source(location, owner)?;
         load_sources(tx, &mut history, &config.scope())?;
         Some(
             config

@@ -1,6 +1,7 @@
 //! One foreground observer. Writers are an explicit owner opt-in.
 pub(crate) mod delivery;
 mod experiment;
+pub(crate) mod lifecycle;
 mod shadow;
 pub(crate) use experiment::Review;
 mod somatic;
@@ -59,27 +60,41 @@ fn running(home: &Location) -> io::Result<bool> {
 fn poll(
     location: &Location,
     session: &mut experiment::Session,
+    recover: bool,
     read_clock: impl FnOnce() -> io::Result<Reading>,
     sample: impl FnOnce(reverie_core::projection::somatic::Metric) -> Option<f64>,
-) -> io::Result<(Cycle, u64)> {
+) -> io::Result<(Cycle, Option<u64>)> {
     let owner = home::authority(location)?;
+    if recover && !owner.recovery().managed() {
+        return Err(io::Error::other("recovery_disabled"));
+    }
     if owner.delivery().enabled() {
         return Err(io::Error::other("delivery_mode_changed (restart daemon)"));
     }
+    let ledger = lifecycle::preflight(location, &owner)?;
     let notes = owner.notes(location)?;
+    if owner.somatic().is_some() {
+        ledger.check_source(location, &owner)?;
+    }
     let ratio = owner
         .somatic()
         .filter(|policy| owner.cards.permits_metric(policy))
         .and_then(|policy| sample(policy.metric));
-    let cycle = store::observe(location, &owner, &notes, read_clock()?, ratio, session)?;
-    Ok((cycle, owner.limits().interval_s))
+    let (cycle, exhausted) =
+        store::observe(location, &owner, &notes, read_clock()?, ratio, session)?;
+    Ok((cycle, (!exhausted).then_some(owner.limits().interval_s)))
 }
 
-pub fn run(once: bool, json: bool) -> io::Result<()> {
+pub fn run(once: bool, json: bool, recover: bool) -> io::Result<()> {
     let location = location()?;
+    lifecycle::permitted(&location)?;
     let owner = home::authority(&location)?;
+    if recover && !owner.recovery().managed() {
+        return Err(io::Error::other("recovery_disabled"));
+    }
     let _lock = acquire(&location)?;
     if owner.delivery().enabled() {
+        lifecycle::preflight(&location, &owner)?;
         return delivery::run(&location, once, json);
     }
     let start = Instant::now();
@@ -93,6 +108,7 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
             result = Some(poll(
                 &location,
                 &mut session,
+                recover,
                 || {
                     tick = start.elapsed().as_secs();
                     Ok(Reading {
@@ -110,12 +126,22 @@ pub fn run(once: bool, json: bool) -> io::Result<()> {
             allocations.bytes_max
         );
         render(&cycle, json)?;
-        if once {
+        let Some(interval) = interval.filter(|_| !once) else {
             return Ok(());
-        }
+        };
         previous = Some(tick);
         // Wait from completion. Never issue a catch-up burst after sleep.
-        std::thread::sleep(Duration::from_secs(interval));
+        let next = Instant::now() + Duration::from_secs(interval);
+        loop {
+            if lifecycle::finished(&location, owner.recovery())? {
+                return Ok(());
+            }
+            let left = next.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_secs(1)));
+        }
     }
 }
 

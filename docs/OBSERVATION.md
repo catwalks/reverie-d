@@ -26,6 +26,9 @@ The first status is `unobserved`. The first scan creates `state.db` and records 
 | `reverie daemon` | Scan immediately, then wait after each successful commit. Runs in the foreground until stopped with Ctrl+C or an error. |
 | `reverie daemon --once` | Commit one scan and exit. Each invocation starts a new process and enters startup grace. |
 | `reverie daemon --json` | Write one JSON object per committed scan. Can be combined with `--once`. |
+| [`reverie daemon --recover`](RECOVERY.md) | Start an explicitly armed observation under the same bounds as a foreground start. Manual homes refuse this flag. |
+| [`reverie lifecycle stop`](RECOVERY.md#owner-controls) | Request a persistent stop, even while offline. Use `reverie lifecycle arm` after reviewing the policy to permit another start. |
+| [`reverie health --json`](RECOVERY.md#health) | Check lock, last poll time and lifecycle state without showing evidence or private reviews. |
 | `reverie status` | Show the process lock, last committed evidence, candidates and earlier summaries without opening notes or creating state. |
 | [`reverie shadow`](HARNESS.md#compare-before-launching) | Compare retained observation-only decisions with optional routine wake times without launching or granting. |
 | [`reverie shadow --channels`](EXPERIMENT.md) | Compare authorized configurations on the same polls with explicit experiment consent. |

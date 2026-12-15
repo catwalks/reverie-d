@@ -2,7 +2,7 @@
 
 [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
-**M1 through M7a and the M7c trial tools are implemented.** The M7b observation pilot and a separately authorized supervised trial provide the field evidence. The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
+**M1 through M7a, the M7c trial tools and M8a lifecycle controls are implemented.** The M7b observation pilot and a separately authorized supervised trial provide the field evidence. The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
 Simple decay remains the baseline. Keep the scalar Kalman model as a comparator. The synthetic suite establishes reproducibility and checks specific failure modes. Real-world calibration remains open.
 
@@ -21,7 +21,8 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M7a · Implemented** | [Paired observation and private review](EXPERIMENT.md) | One scan evaluates the authorized configurations. Reviewers can label proposals and suppressed opportunities without training the gate. |
 | **M7b · Authorized** | Consented observation pilot | Compare paired proposals, sampled judgments, repeat frequency, coverage and cost within each participating home. Record gaps and missing reviews. |
 | **M7c · Tools implemented** | [Supervised wake experiment](TRIAL.md) | Offline tests cover grants, independent ratings and paired misses. A live comparison with the existing routine awaits M7b results and separate permission. |
-| **M8 · Planned** | [Recovery and unattended operation](#m8--recovery-and-unattended-operation) | Demonstrate safe recovery after host and daemon failures, durable stops, bounded retries and verifiable cleanup. |
+| **M8a · Implemented** | [Observation lifecycle and health](RECOVERY.md) | Enforce a durable stop, reviewed restart authority, absolute deadlines and a cumulative poll limit across processes. |
+| **M8b–e · Planned** | [Recovery and unattended operation](#m8--recovery-and-unattended-operation) | Demonstrate safe recovery after host and daemon failures, bounded retries, service management and verifiable cleanup. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
 
@@ -67,7 +68,17 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 ## M8 · Recovery and unattended operation
 
-The [observer](OBSERVATION.md) already preserves committed state across manual restarts. M8 adds lifecycle management. The current M7b agreement permits one launch per home within a fixed window. A missed start or interrupted run stays stopped. Future recovery options require explicit authorization and cannot alter an active trial.
+The [observer](OBSERVATION.md) already preserves committed state across manual restarts. M8 adds lifecycle management. Automatic recovery is opt-in and covers observation only. Services will run in the owner's login session by default. Login-independent operation needs a future, separate opt-in. The current M7b agreement permits one launch per home within a fixed window. A missed start or interrupted run stays stopped. Recovery cannot alter an active trial.
+
+| Stage | Deliverable |
+| --- | --- |
+| **M8a** | [Durable lifecycle controls](RECOVERY.md), manual, resumable and bounded observation, persistent stop and read-only health. |
+| **M8b** | Fault injection, bounded retries and persistent failure reporting, clock discontinuities, unavailable storage and repair. |
+| **M8c** | User service installation, status, disable and removal. Prioritize native macOS and Windows. Add Linux user services and reuse the Linux path inside WSL2 in the second wave. Test WSL host availability separately. |
+| **M8d** | Withdrawal and deadline cleanup, migration, interrupted upgrades and safe rollback. |
+| **M8e** | Native lifecycle qualification on each platform, long-running reliability and resource measurements. |
+
+The [M8a process tests](../crates/reverie-cli/tests/recovery.rs) exercise competing starts, revocation during a transaction, a blocked startup, a surviving grant and a budget that outlives history pruning. The recovery entry point runs in the foreground. The remaining acceptance tests cover the full milestone.
 
 | Failure or transition | Acceptance test |
 | --- | --- |

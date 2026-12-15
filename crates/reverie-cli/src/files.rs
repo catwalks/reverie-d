@@ -48,7 +48,13 @@ pub fn child(dir: &Dir, name: &OsStr, create: bool) -> io::Result<Dir> {
             let mut builder = DirBuilder::new();
             #[cfg(unix)]
             builder.mode(0o700);
-            dir.create_dir_with(name, builder.recursive(false))?;
+            // Concurrent first start and stop can both need leases/. Open
+            // and validate the winner's directory without following links.
+            if let Err(e) = dir.create_dir_with(name, builder.recursive(false))
+                && e.kind() != ErrorKind::AlreadyExists
+            {
+                return Err(e);
+            }
         }
         Err(e) => return Err(e),
     }
@@ -128,6 +134,8 @@ const RESERVED: &[&str] = &[
     "leases",
     "logs",
     "paused",
+    "stopped",
+    "recovery.id",
     "state",
     "config",
     "output",
@@ -294,6 +302,27 @@ impl Location {
             result => result?,
         };
         private_file(&leases, "active.lock", create)
+    }
+
+    /// Serialize stop requests with arming and the final poll/grant commit.
+    /// This lock is never held while waiting for the next poll.
+    pub fn control_lock(&self) -> io::Result<std::fs::File> {
+        let leases = child(&self.dir, "leases".as_ref(), true)?;
+        let lock = private_file(&leases, "control.lock", true)?.ok_or_else(unsafe_path)?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
+    pub fn sync_home(&self) -> io::Result<()> {
+        #[cfg(unix)]
+        self.dir.open(".")?.sync_all()?;
+        Ok(())
+    }
+
+    pub fn recovery_id(&self, salt: &[u8; 32]) -> String {
+        // A copy into a different directory needs an independent enrollment.
+        let path = self.path.as_os_str().as_encoded_bytes();
+        reverie_core::projection::revision(&format!("reverie/recovery/v1/{salt:x?}/{path:x?}"))
     }
 }
 

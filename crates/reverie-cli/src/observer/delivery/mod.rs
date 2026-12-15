@@ -88,6 +88,9 @@ pub(super) fn run(home: &Location, once: bool, json: bool) -> io::Result<()> {
         return Ok(());
     };
     loop {
+        if super::lifecycle::stopped(home)? {
+            return Ok(());
+        }
         if Instant::now() >= next {
             next = server.poll(json)?;
             continue;
@@ -96,7 +99,10 @@ pub(super) fn run(home: &Location, once: bool, json: bool) -> io::Result<()> {
             .lease_deadline
             .or(server.offer_deadline)
             .map_or(next, |d| next.min(d));
-        match exchanges.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        let wait = until
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_secs(1));
+        match exchanges.recv_timeout(wait) {
             Ok(exchange) => {
                 let result = server.commit(Action::Client(exchange.request))?;
                 if let Err(e) = exchange.response.send(result.reply)
@@ -105,6 +111,7 @@ pub(super) fn run(home: &Location, once: bool, json: bool) -> io::Result<()> {
                     server.commit(Action::Client(Request::Disconnect { context }))?;
                 }
             }
+            Err(RecvTimeoutError::Timeout) if Instant::now() < until => continue,
             Err(RecvTimeoutError::Timeout) => {
                 server.commit(Action::Maintain)?;
             }

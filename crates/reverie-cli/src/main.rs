@@ -58,8 +58,20 @@ enum Command {
     },
     /// Clear the coordinator pause and begin resume grace.
     Resume,
+    /// Arm the current policy or persist a stop independently of the daemon.
+    #[command(subcommand)]
+    Lifecycle(observer::lifecycle::Lifecycle),
+    /// Read operational health without displaying evidence or private decisions.
+    Health {
+        /// Emit one JSON report.
+        #[arg(long)]
+        json: bool,
+    },
     /// Observe in the foreground. Serve writers only with owner opt-in.
     Daemon {
+        /// Use the observation-only recovery entry point. Requires prior arming.
+        #[arg(long)]
+        recover: bool,
         /// Commit one observation and exit.
         #[arg(long)]
         once: bool,
@@ -372,7 +384,13 @@ fn main() -> ExitCode {
         Command::Reconcile(args) => ("reconcile", args.run()),
         Command::Pause { seconds } => ("pause", observer::delivery::pause(seconds)),
         Command::Resume => ("resume", observer::delivery::resume()),
-        Command::Daemon { once, json } => ("daemon", observer::run(once, json)),
+        Command::Lifecycle(command) => ("lifecycle", command.run()),
+        Command::Health { json } => ("health", observer::lifecycle::health(json)),
+        Command::Daemon {
+            once,
+            json,
+            recover,
+        } => ("daemon", observer::run(once, json, recover)),
         Command::Status { json } => ("status", observer::status(json)),
         Command::Sim(options) => ("sim", simulate(options)),
         Command::Init { seed } => (

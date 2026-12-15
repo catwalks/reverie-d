@@ -6,6 +6,7 @@ mod evidence;
 mod gate;
 mod model;
 pub mod projection;
+pub mod recovery;
 mod scenarios;
 mod simulation;
 
