@@ -51,7 +51,6 @@ effort = "medium"
 "#,
                 h.read(POLICY)
                     .replace("fake_writers = true", "fake_writers = false")
-                    .replace("lease_s = 30", "lease_s = 2")
                     .replace("outbox = false", "outbox = true")
             ),
         );
@@ -157,6 +156,11 @@ fn fail_closed_modes_and_argument_boundaries() {
 fn lease_outlives_the_launcher_and_blocks_competing_sparks() {
     let f = Fixture::new();
     let (h, work) = f.home();
+    // Only this test needs to span a full lease. Keep the normal renewal
+    // window for other tests, especially the independent process timeout.
+    let policy = h.read(POLICY);
+    assert!(policy.contains("lease_s = 30"));
+    h.write(POLICY, &policy.replace("lease_s = 30", "lease_s = 2"));
     let _daemon = h.daemon();
     let offer = h.delivery()["offer"]["offer_id"].to_string();
     let mut wrapper = wrap(&h, "launch");
@@ -310,7 +314,8 @@ fn bad_answers_or_nonzero_exit_fail_without_learning() {
             work.write("fail", "");
         }
         let _daemon = h.daemon();
-        assert!(h.invoke(&["codex"], false).contains("no_feedback"));
+        let error = h.invoke(&["codex"], false);
+        assert!(error.contains("no_feedback"), "{error}");
         let view = h.delivery();
         assert_eq!(view["spent"], 1);
         assert_eq!(view["threshold"], 0.70);
