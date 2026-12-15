@@ -25,7 +25,7 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M8b · Implemented** | [Failure handling and recovery](RECOVERY.md#retries-and-repair) | Retry temporary outages within a persistent limit, preserve committed state across crashes and report clock gaps and faults. |
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |
 | **M8d · Implemented** | [Observation maintenance](MAINTENANCE.md) | Apply retention without a scan, honor irreversible withdrawal and deletion deadlines, recover interrupted migrations and refuse unsafe downgrades. |
-| **M8e · Planned** | [Unattended qualification](#m8--recovery-and-unattended-operation) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
+| **M8e · In progress** | [Platform qualification](QUALIFICATION.md) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
 
@@ -79,9 +79,9 @@ The [observer](OBSERVATION.md) already preserves committed state across manual r
 | **M8b** | Fault injection, bounded retries and persistent failure reporting, clock discontinuities, unavailable storage and repair. |
 | **M8c** | [User service](SERVICE.md) installation, status, disable and removal. Native macOS and Windows are the primary targets. Linux and WSL2 share a systemd user unit. Qualify WSL host availability separately. |
 | **M8d** | [Withdrawal and deadline cleanup](MAINTENANCE.md), migration, interrupted upgrades and safe rollback. |
-| **M8e** | Native lifecycle qualification on each platform, long-running reliability and resource measurements. |
+| **M8e** | [Lifecycle and resource checks](QUALIFICATION.md) with disposable services, real manager transitions and an accelerated week of observation. Platform sign-off remains open. |
 
-The [process tests](../crates/reverie-cli/tests/recovery.rs) exercise competing starts, revocation during a transaction, a blocked startup, a surviving grant and a budget that outlives history pruning. M8b adds temporary outages, invalid input and durable retry exhaustion. [Crash tests](../crates/reverie-cli/src/observer/lifecycle/tests.rs) interrupt both sides of a poll commit and force a SQLite capacity error. The foreground worker handles failed polls. The [M8c supervisor tests](SERVICE.md#verify) interrupt workers between polls and verify that the relaunch limit survives another start. The [M8d tests](MAINTENANCE.md#verify) exercise late cleanup, protected inputs, withdrawal during observation, incompatible schemas and interrupted upgrades. Full platform qualification remains in M8e. The acceptance tests below cover the full milestone.
+The [process tests](../crates/reverie-cli/tests/recovery.rs) exercise competing starts, revocation during a transaction, a blocked startup, a surviving grant and a budget that outlives history pruning. M8b adds temporary outages, invalid input and durable retry exhaustion. [Crash tests](../crates/reverie-cli/src/observer/lifecycle/tests.rs) interrupt both sides of a poll commit and force a SQLite capacity error. The foreground worker handles failed polls. The [M8c supervisor tests](SERVICE.md#verify) interrupt workers between polls and verify that the relaunch limit survives another start. The [M8d tests](MAINTENANCE.md#verify) exercise late cleanup, protected inputs, withdrawal during observation, incompatible schemas and interrupted upgrades. The [qualification log](QUALIFICATION.md#results) distinguishes host tests from simulated time and lists the remaining gaps. The acceptance tests below cover the full milestone.
 
 | Failure or transition | Acceptance test |
 | --- | --- |

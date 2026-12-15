@@ -8,6 +8,10 @@ publish.workspace = true
 name = "reverie"
 path = "src/main.rs"
 
+[[example]]
+name = "qualify"
+test = true
+
 [dependencies]
 reverie-core = { path = "../reverie-core" }
 allocation-counter = "0.8"

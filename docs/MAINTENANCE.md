@@ -102,4 +102,4 @@ The following opt-in test temporarily registers a real job under the current log
 cargo test --locked -p reverie-cli --test service native_cleanup_after_last_poll -- --ignored
 ```
 
-With seed 42, the WSL2 Ubuntu 24.04 user manager and a native Windows x86-64 Task Scheduler run both cleared a one-poll study despite a persistent stop and invalidated consent. The Windows smoke check used an 18-second deadline. Both jobs were removed. An M8c → M8d → M8c executable check on WSL2 preserved three committed polls and rejected old-binary observation during the upgrade. Native macOS, native Linux and full host lifecycle qualification remain open.
+With seed 42, the WSL2 Ubuntu 24.04 user manager and a native Windows x86-64 Task Scheduler run both cleared a one-poll study despite a persistent stop and invalidated consent. The Windows smoke check used an 18-second deadline. Both jobs were removed. An M8c → M8d → M8c executable check on WSL2 preserved three committed polls and rejected old-binary observation during the upgrade. See [M8e qualification](QUALIFICATION.md) for subsequent lifecycle checks and open platform tests.

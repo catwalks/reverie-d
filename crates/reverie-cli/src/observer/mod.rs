@@ -21,6 +21,10 @@ use crate::files::Location;
 use crate::{home, preview};
 
 fn wall() -> io::Result<u64> {
+    #[cfg(test)]
+    if let Some(now) = lifecycle::tests::CLOCK.get() {
+        return Ok(now);
+    }
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())

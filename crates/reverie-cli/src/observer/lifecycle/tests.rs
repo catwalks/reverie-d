@@ -31,6 +31,9 @@ pub(in crate::observer) fn limit_pages(db: &Connection) {
 #[test]
 fn worker() {
     let Ok(mode) = env::var(STEP) else { return };
+    if mode == "week" {
+        return run_week();
+    }
     let command = match mode.split('_').next().unwrap() {
         "upgrade" => Some(Lifecycle::Upgrade { delete_at: None }),
         "disposable" => Some(Lifecycle::Upgrade {
@@ -98,6 +101,126 @@ max_polls=8
 }
 
 struct Fixture(tempfile::TempDir);
+
+#[test]
+fn a_week_of_hourly_readings_survives_gaps_restarts_and_expiry() {
+    Fixture(tempfile::tempdir().unwrap()).run("week");
+}
+
+thread_local! {
+    pub(in crate::observer) static CLOCK: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+// Give maintenance, permission checks and readings the same clock. Only
+// this isolated test worker advances it. All SQLite transactions are real.
+fn run_week() {
+    use reverie_core::projection::history::{Reading, Timing};
+    home::init(42).unwrap();
+    let policy = fs::read_to_string("consent.toml")
+        .unwrap()
+        .replace("roots = []", "roots = ['notes']")
+        .replace("interval_s = 60", "interval_s = 3600");
+    let start = 1_900_000_000;
+    CLOCK.set(Some(start));
+    let end = start + 8 * 86400;
+    fs::write(
+        "consent.toml",
+        format!(
+            "{policy}
+[experiment]
+retention_s = 86400
+max_polls = 16
+review_every = 1
+[recovery]
+mode = 'bounded'
+start_at = {start}
+end_at = {end}
+max_polls = 168
+"
+        ),
+    )
+    .unwrap();
+    fs::create_dir("notes").unwrap();
+    fs::write("notes/input.md", "[[somatic/change]] synthetic").unwrap();
+    Lifecycle::Arm.run().unwrap();
+    Lifecycle::Upgrade {
+        delete_at: Some(end),
+    }
+    .run()
+    .unwrap();
+    let home = location().unwrap();
+    let _lock = observer::acquire(&home).unwrap();
+    let mut session = observer::experiment::Session::default();
+    // An eight-hour sleep after poll 12. Restart once per day, including
+    // after the fragment expires while continuously present.
+    let mut wall = start;
+    for index in 0..168 {
+        let restart = index % 24 == 0;
+        if restart {
+            session = observer::experiment::Session::default();
+        }
+        if index == 12 {
+            wall += 8 * 3600;
+        }
+        CLOCK.set(Some(wall));
+        let reading = Reading {
+            wall,
+            elapsed: (!restart).then_some(3600),
+        };
+        let (cycle, interval) = observer::poll(
+            &home,
+            &mut session,
+            true,
+            || Ok(reading),
+            |_| panic!("unexpected sensor read"),
+        )
+        .unwrap();
+        let summary = cycle.summary;
+        assert_eq!(summary.activity.first_seen, usize::from(index == 0));
+        assert_eq!(summary.activity.expired, usize::from(index >= 16));
+        assert_eq!(interval, (index != 167).then_some(3600));
+        let expected = match index {
+            0 => Timing::Startup,
+            12 => Timing::Resume,
+            _ if restart => Timing::Restart,
+            _ => Timing::Regular,
+        };
+        assert_eq!(summary.clock.timing, expected);
+        if restart || index == 12 {
+            assert_eq!(summary.clock.grace_until, wall + 30);
+        }
+        wall += 3600;
+    }
+    let db = Connection::open("state.db").unwrap();
+    let ok: bool = db
+        .query_row(
+            "SELECT (SELECT committed FROM recovery)=168
+        AND (SELECT count(*) FROM decisions)=24
+        AND (SELECT count(*) FROM experiment_polls)=16
+        AND (SELECT max(sequence) FROM experiment_polls)=168
+        AND (SELECT count(*) FROM evidence)=0
+        AND (SELECT count(*) FROM origins WHERE serial=0 AND present)=1
+        AND (SELECT serial FROM meta)=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(ok);
+    drop(_lock);
+    CLOCK.set(Some(end + 3600));
+    assert!(super::maintenance::sweep(&home).unwrap().unwrap().cleared);
+    let cleared: bool = db
+        .query_row(
+            "SELECT (SELECT committed FROM recovery)=168
+        AND NOT EXISTS (SELECT * FROM decisions)
+        AND NOT EXISTS (SELECT * FROM origins)
+        AND NOT EXISTS (SELECT * FROM experiment_polls)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(cleared);
+}
 
 impl Fixture {
     fn new() -> Self {

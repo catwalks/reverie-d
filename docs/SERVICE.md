@@ -82,4 +82,4 @@ The [supervisor test](../crates/reverie-cli/src/observer/service/supervisor/test
 cargo test --locked -p reverie-cli --test service native_login_manager -- --ignored
 ```
 
-M8c smoke checks used seed 42, empty input roots and resume mode in temporary homes. A native Windows x86-64 executable and Ubuntu 24.04 under WSL2 with a running user manager both observed, disabled, restarted, honored a durable stop and removed the job. The macOS x86-64 adapter was cross-checked with Clippy and the generated plist parsed offline. A live macOS login, native Linux, cold boot, logout, sleep and loss of the WSL instance remain unverified. These checks do not establish unattended reliability.
+M8c smoke checks used seed 42, empty input roots and resume mode in temporary homes. A native Windows x86-64 executable and Ubuntu 24.04 under WSL2 with a running user manager both observed, disabled, restarted, honored a durable stop and removed the job. The macOS x86-64 adapter was cross-checked with Clippy and the generated plist parsed offline. See [M8e qualification](QUALIFICATION.md) for later boot, session and interruption tests and the limits of this evidence.
