@@ -21,15 +21,15 @@ and contain the `reverie` CLI (`reverie.exe` on Windows).
 ## Maintainer release checklist
 
 1. Update the package version, lockfile and changelog via PR. Wait for CI
-   on the merged main commit. Use SemVer, for example 0.1.0 or 0.1.0-rc.1.
+   on the merged main commit. Use SemVer, for example 0.0.1 or 0.0.1-rc.1.
 2. From a clean checkout, substitute the chosen version below. Check the
    commit before pushing the new tag. Never reuse a published version.
 
        git switch main
        git pull --ff-only
        git log -1
-       git tag -a v0.1.0 -m "Release v0.1.0"
-       git push origin v0.1.0
+       git tag -a v0.0.1 -m "Release v0.0.1"
+       git push origin v0.0.1
 
 3. The workflow verifies main ancestry and version, repeats the checks and
    packages Linux x64, Windows x64 and macOS Intel and Apple Silicon builds.

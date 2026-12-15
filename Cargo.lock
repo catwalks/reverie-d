@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "reverie-cli"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "allocation-counter",
  "cap-fs-ext",
@@ -739,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "reverie-core"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "caseless",
  "pulldown-cmark",
