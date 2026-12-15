@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.1 (unreleased)
+## [0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) — 2026-12-15
 
 **Experimental developer preview.** Reverie-d explores how an agent can revisit a question of its own across sessions. [Unattended operation is still undergoing qualification](docs/QUALIFICATION.md).
 

@@ -16,14 +16,14 @@ Reverie-d is an open-source [Varspool](https://varspool.org/) experiment in how 
 
 Try the connection that started the story. The built-in simulation runs offline with synthetic data. It needs no agent, API key or personal notes.
 
-**From a binary archive.** Once published, the [GitHub release](https://github.com/catwalks/reverie-d/releases) will offer downloads for Linux x64, Windows x64, Apple silicon and Intel Macs. [Verify the download](docs/INSTALL.md#verify-a-download), extract into an empty directory and open `START_HERE.md` for version-specific links. Run the command for your platform from that directory.
+**From a binary archive.** Download [Reverie-d v0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) for Linux x64, Windows x64, Apple silicon and Intel Macs. [Verify the download](docs/INSTALL.md#verify-a-download), extract into an empty directory and open `START_HERE.md` for version-specific links. Run the command for your platform from that directory.
 
 | Platform | Command |
 | --- | --- |
 | Linux or macOS | `./reverie sim --scenario resume --seed 42 --trace` |
 | Windows PowerShell | `.\reverie.exe sim --scenario resume --seed 42 --trace` |
 
-**From source.** You can try the preview before the first release with [stable Rust and a C toolchain](docs/INSTALL.md#build-from-a-checkout). From the repository root, run
+**From source.** To build the preview locally, use [stable Rust and a C toolchain](docs/INSTALL.md#build-from-a-checkout). From the repository root, run
 
 ```sh
 cargo run --locked -- sim --scenario resume --seed 42 --trace

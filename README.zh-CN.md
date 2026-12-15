@@ -16,14 +16,14 @@ Reverie-d 是 [Varspool](https://varspool.org/#zh) 的一项开源实验。我�
 
 先看看故事开头的两条线索是怎样联系起来的。内置仿真使用合成数据，离线运行，无需启动智能体，也不需要 API 密钥或个人笔记。
 
-**使用预编译包。** 版本发布后，可在 [GitHub Releases](https://github.com/catwalks/reverie-d/releases) 下载 Linux x64、Windows x64 或 macOS 版本。Mac 用户请根据处理器选择 Apple 芯片版或 Intel 版。[校验下载的文件](docs/INSTALL.md#verify-a-download)后，将其解压到空目录。打开 `START_HERE.md` 可找到与该版本对应的文档链接。在解压目录中运行对应平台的命令。
+**使用预编译包。** 在 [Reverie-d v0.0.1 发布页](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1)下载 Linux x64、Windows x64 或 macOS 版本。Mac 用户请根据处理器选择 Apple 芯片版或 Intel 版。[校验下载的文件](docs/INSTALL.md#verify-a-download)后，将其解压到空目录。打开 `START_HERE.md` 可找到与该版本对应的文档链接。在解压目录中运行对应平台的命令。
 
 | 平台 | 命令 |
 | --- | --- |
 | Linux 或 macOS | `./reverie sim --scenario resume --seed 42 --trace` |
 | Windows PowerShell | `.\reverie.exe sim --scenario resume --seed 42 --trace` |
 
-**从源码运行。** 在首个版本发布前，也可以用[稳定版 Rust 和 C 工具链](docs/INSTALL.md#build-from-a-checkout)试用预览版。在仓库根目录运行以下命令。
+**从源码运行。** 也可以用[稳定版 Rust 和 C 工具链](docs/INSTALL.md#build-from-a-checkout)试用预览版。在仓库根目录运行以下命令。
 
 ```sh
 cargo run --locked -- sim --scenario resume --seed 42 --trace

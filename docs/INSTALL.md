@@ -8,7 +8,7 @@ The program is called `reverie` (`reverie.exe` on Windows). **v0.0.1 is an exper
 
 ## Use a release archive
 
-When a version is published, download its archive and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/catwalks/reverie-d/releases). Choose a file named `reverie-d-v…` under **Assets**. GitHub’s two **Source code** downloads require a build. If the version has no published assets yet, [build from source](#build-from-a-checkout). See the [v0.0.1 release notes](releases/v0.0.1.md) for the first preview.
+Download your platform’s archive and `SHA256SUMS.txt` from the [v0.0.1 release](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1). Choose a file named `reverie-d-v…` under **Assets**. GitHub’s two **Source code** downloads require a build. See the [v0.0.1 release notes](releases/v0.0.1.md) for the first preview.
 
 | Host | Archive |
 | --- | --- |
