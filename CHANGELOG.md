@@ -1,5 +1,12 @@
 # Changelog
 
-## Unreleased
+## [0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) — 2026-12-15
 
-- Added CI and draft release packaging for Linux, Windows and macOS.
+**Experimental developer preview.** Reverie-d explores how an agent can revisit a question of its own across sessions. [Unattended operation is still undergoing qualification](docs/QUALIFICATION.md).
+
+- Added `reverie sim` for offline comparisons and `reverie dry-run` for read-only Markdown previews.
+- Added observation of approved notes, local feed snapshots and RAM usage. The daemon defaults to observation only.
+- Added private review, local writer coordination and opt-in supervised Codex sessions.
+- Added recovery controls and experimental login services.
+- Documented [permissions and data boundaries](SECURITY.md#permission-model) and added a RustSec dependency audit to CI and release checks.
+- Added [binary packages](docs/releases/v0.0.1.md) for Linux, Windows and macOS with installation notes, third-party notices, archive smoke tests, checksums and GitHub build provenance.

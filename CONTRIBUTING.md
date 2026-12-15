@@ -10,31 +10,115 @@ all checks pass and conversations are resolved.
 ## Rust checks
 
 Use stable Rust with rustfmt and Clippy. Commit the root Cargo.toml and
-Cargo.lock together. The package workflow expects a binary named reverie-d.
-Until the first crate lands, CI exercises packaging on a disposable Cargo
-example. Release builds always require real sources.
+Cargo.lock together. The release archives use the project name `reverie-d`
+and contain the `reverie` CLI (`reverie.exe` on Windows).
 
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings
     cargo test --locked --workspace
-    cargo build --locked --release --bin reverie-d
+    cargo build --locked --release --bin reverie
+
+## Dependency audit
+
+The [RustSec check](.github/workflows/audit.yml) audits the entire workspace
+lockfile, including dependencies for other platforms. It runs in CI, before
+drafting a release and daily on the default branch. A failed audit blocks
+Required CI and draft creation. The scheduled run can catch new advisories
+even when the code hasn't changed.
+
+To reproduce the check in a trusted checkout, use
+[`cargo-audit`](https://rustsec.org/) with network access.
+
+```sh
+cargo install cargo-audit --locked --version 0.23.0
+cargo audit --file Cargo.lock --deny warnings
+```
+
+For a finding, read the advisory and check how the crate enters the build
+with `cargo tree --locked --target all -i CRATE`. Review fixes, update the
+lockfile and rerun the audit and Rust checks. Review build tools and bundled
+native libraries separately. A clean report covers known RustSec advisories
+at the time of the check.
+
+## Before sharing a branch or archive
+
+Use synthetic fixtures in temporary homes. Keep notes, state databases,
+identity files, real service logs and private reports out of Git. Follow the
+[permission model](SECURITY.md#permission-model) when changing what can be
+read, stored, displayed or sent to another process.
+
+From a full clone, fetch the branches and tags you intend to review. Inspect
+historical paths and author and committer addresses locally. Use
+[Gitleaks](https://github.com/gitleaks/gitleaks) v8 to scan history and an
+extracted release archive. Keep the reports private.
+
+```sh
+git log --all --full-history --format='%h %ae %ce %s' --name-status
+gitleaks git --redact --log-opts="--all --full-history" .
+gitleaks dir --redact /path/to/extracted-archive
+```
+
+Review deleted files and commit messages as well as the current diff.
+Inspect the actual archive contents, including notices and documentation.
+If a secret was exposed, revoke or rotate it promptly and
+[report privately](SECURITY.md#report-a-vulnerability). Removing a file
+from the latest tree leaves earlier copies in history.
 
 ## Maintainer release checklist
 
-1. Update the package version, lockfile and changelog via PR. Wait for CI
-   on the merged main commit. Use SemVer, for example 0.1.0 or 0.1.0-rc.1.
+1. In the release PR, update the workspace version, lockfile, changelog and
+   [archive names and verification examples](docs/INSTALL.md). Write
+   `docs/releases/v<VERSION>.md` using the [first release](docs/releases/v0.0.1.md)
+   as a model. Use absolute links to the tag so the notes also work as the
+   archive's `START_HERE.md`. Check the [local package](#test-a-package-locally),
+   [review history and contents](#before-sharing-a-branch-or-archive) and
+   wait for Required CI on the merged main commit.
 2. From a clean checkout, substitute the chosen version below. Check the
    commit before pushing the new tag. Never reuse a published version.
 
        git switch main
        git pull --ff-only
        git log -1
-       git tag -a v0.1.0 -m "Release v0.1.0"
-       git push origin v0.1.0
+       git tag -a v0.0.1 -m "Release v0.0.1"
+       git push origin v0.0.1
 
-3. The workflow verifies main ancestry and version, repeats the checks and
-   packages Linux x64, Windows x64 and macOS Intel and Apple Silicon builds.
-   It creates an unpublished GitHub release with generated notes.
-4. Review the draft, verify the four archives against SHA256SUMS.txt
-   (on Linux, run "sha256sum -c SHA256SUMS.txt"), smoke-test the binaries,
-   check the prerelease flag and publish manually.
+3. The [tag workflow](.github/workflows/release.yml) checks main ancestry
+   and the exact version, then repeats the [four native builds](.github/workflows/build.yml).
+   Only the draft job can request provenance and write the GitHub release.
+   It attests the four archives and checksum file and creates an unpublished
+   draft with the packaged notes and GitHub's generated changes.
+4. Inspect the draft and verify all five assets. With all assets in one
+   directory on Linux, run `sha256sum -c SHA256SUMS.txt` and follow the
+   [provenance check](docs/INSTALL.md#verify-a-download) for each archive.
+   Check the download links, release notes and prerelease flag. A tag like
+   `v0.0.1-rc.1` is marked as a prerelease automatically. Plain `v0.0.1`
+   needs an explicit selection if you want that label. Publish manually.
+
+If a check fails, keep the draft unpublished. Retry a transient failure at
+the same commit. For a source or packaging fix, use a new PR and version.
+Leave protected tags in place.
+
+## Test a package locally
+
+Use stable Rust and Python 3.12. The packaging script uses the Python
+standard library. From the workspace root in a POSIX shell, run
+
+```sh
+TARGET="$(rustc -vV | sed -n 's/^host: //p')" python3 -B .github/package.py
+```
+
+The [packager](.github/package.py) builds a native archive under `dist/`.
+It remaps Rust source paths and checks the executable for the builder's
+home and Cargo directory. Ordinary Cargo builds can contain local paths.
+The [smoke test](.github/smoke.py) extracts it, compares its files with
+the inputs, checks the CLI version, repeats the offline simulation and tries
+a preview and one poll in a temporary home. It never registers a service.
+On Linux, `readelf` from binutils checks the glibc references and linked
+libraries. CI also runs the extracted archive in a clean Ubuntu 24.04
+container with networking off.
+
+Review the generated `THIRD_PARTY_NOTICES.txt` when dependencies change.
+The [collector](.github/notices.py) uses the locked graph for each target,
+including build dependencies, and adds upstream texts and exact crate
+source links. Check bundled native code and inherited notices separately.
+Rust's `COPYRIGHT-library.html` comes from the active toolchain.
