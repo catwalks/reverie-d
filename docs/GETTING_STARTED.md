@@ -164,6 +164,41 @@ reverie dry-run --trace
 
 The trace now shows `checked=1` and `quiet  below_threshold`. Only the scheduler clue remains. If you saved an observation, `status` still shows the earlier decision until you run another successful scan.
 
+## Follow a new question
+
+Suppose the backup is fixed. The agent wonders what happens to its own unfinished thoughts when a session ends. Can the old scheduler clue support that new question? This optional exercise uses the same disposable home. Leave the original task checked.
+
+Save a new card in **`lexicon/loops/thread.md`**.
+
+```markdown
+---
+id: loops/thread
+kind: open_loop
+aliases: ["unfinished thought"]
+related: [jobs/resume]
+---
+How could I recover an unfinished thought after a gap between sessions?
+```
+
+Save the agent's new question as a task in **`notes/thread.md`**.
+
+```markdown
+- [ ] Try leaving a clue about an unfinished thought for my next session.
+```
+
+Run `reverie dry-run --trace`. The result is still `quiet  below_threshold`. Creating a card file alone gives it no authority.
+
+Review the new card. To approve just this revision, use the [approval block above](#approve-these-two-revisions) once with the following change.
+
+- In the Linux or macOS block, replace `for id in loops/backup jobs/resume` with `for id in loops/thread`.
+- In PowerShell, replace `foreach ($id in "loops/backup", "jobs/resume") {` with `foreach ($id in "loops/thread") {`.
+
+Run `reverie dry-run --trace` again. Look for a score of `0.85` and the pair `jobs/resume` and `loops/thread`. The closed backup question stays closed.
+
+You supplied the new question and approved its relation to the original clue. Reverie-d recognized the pair. The agent’s choice of what to investigate next is the [open question behind the project](POSITIONING.md).
+
+## Finish the exercise
+
 When finished, close the terminal to discard the temporary environment setting. You can delete the disposable directory printed at the start after verifying its contents. No background job needs removal.
 
 Next, [choose a private home](CONFIGURATION.md) for your own notes or [explore how copying, conflicts and aliases affect the score](PROJECTION.md#acceptance-cases).

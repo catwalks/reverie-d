@@ -2,6 +2,8 @@
 
 [Documentation](README.md) · [First local proposal](GETTING_STARTED.md) · [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Simulation](SIMULATION.md) · [Projection](PROJECTION.md)
 
+The [long-term question](POSITIONING.md) is whether an agent can develop a self-directed stream of thought across sessions. The milestones below test how associations surface, when they help and how to keep the agent and owner in control. Measuring how a line of inquiry develops across sessions remains open.
+
 **v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. [Platform qualification](QUALIFICATION.md) is in progress. The M7b observation pilot and a separately authorized supervised trial are intended to measure usefulness in practice.
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).

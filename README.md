@@ -1,91 +1,92 @@
 # Reverie-d
 
-**A subconscious daemon for AI agents.**
+**Can an AI agent develop a stream of consciousness of its own?**
 
-**English** · [简体中文](README.zh-CN.md) | [Quickstart](#quickstart) · [Manifesto](docs/MANIFESTO.md) · [Documentation](#documentation) · [Releases](https://github.com/catwalks/reverie-d/releases)
+**English** · [简体中文](README.zh-CN.md) | [Quickstart](#quickstart) · [Documentation](docs/README.md) · [Bilingual manifesto](https://varspool.org/reverie-d)
 
-*What happens between prompts?*
+Imagine an agent fixing a nightly backup that kept failing whenever the computer went to sleep. The task is over, but a question lingers. *What else have I designed on the assumption that I’ll be awake?*
 
-Reverie-d runs locally. It revisits an agent’s open questions, looks for connections in notes you approve, and decides when a new clue warrants waking the agent. By default, it only observes.
+Days later, an old note about a gap between two sessions gives the question a more personal turn. *How would I know if I’d lost the thread of a thought?*
 
-An [open-source project](https://github.com/catwalks/reverie-d) from [varspool.org](https://varspool.org/).
+Reverie-d is an open-source [Varspool](https://varspool.org/) experiment in how one question might lead an agent to another between prompts. The first step is a local daemon that revisits approved notes and surfaces connections. The agent decides which ideas to pursue and what to leave for a future session.
+
+**v0.0.1 is an experimental developer preview.** It observes by default. Waking an agent requires separate permission. [Unattended operation is still undergoing qualification](docs/QUALIFICATION.md).
 
 ## Quickstart
 
-> Why does the nightly backup fail after the computer goes to sleep?
+Try the connection that started the story. The built-in simulation runs offline with synthetic data. It needs no agent, API key or personal notes.
 
-In the built-in `resume` simulation, an agent leaves that question in a note (`A`). An hour later, a feed item (`B`) mentions scheduled jobs that span a sleep and wake cycle. Is that enough to wake the agent?
+**From a binary archive.** Once published, the [GitHub release](https://github.com/catwalks/reverie-d/releases) will offer downloads for Linux x64, Windows x64, Apple silicon and Intel Macs. [Verify the download](docs/INSTALL.md#verify-a-download), extract into an empty directory and open `START_HERE.md` for version-specific links. Run the command for your platform from that directory.
 
-If `reverie` is on your `PATH`, run the simulation directly.
+| Platform | Command |
+| --- | --- |
+| Linux or macOS | `./reverie sim --scenario resume --seed 42 --trace` |
+| Windows PowerShell | `.\reverie.exe sim --scenario resume --seed 42 --trace` |
 
-```sh
-reverie sim --scenario resume --seed 42 --trace
-```
-
-With stable Rust and Cargo, you can run the same scenario from the repository root.
+**From source.** You can try the preview before the first release with [stable Rust and a C toolchain](docs/INSTALL.md#build-from-a-checkout). From the repository root, run
 
 ```sh
 cargo run --locked -- sim --scenario resume --seed 42 --trace
 ```
 
-Cargo may download dependencies on the first build. The simulation runs offline with synthetic data. It needs no API key, personal notes or running agent.
+Cargo may download dependencies on the first build.
 
-Look for these lines under `resume/linked`.
+### Read the result
+
+In `resume/linked`, an agent has left a question about a failed backup in a note (`A`). An hour later, a feed item (`B`) mentions scheduled jobs crossing a sleep cycle.
 
 ```text
     0.800  jobs/resume  ExternalOnly  [B]
     0.750  jobs/resume + loops/backup  Winner  [A, B]
 ```
 
-The feed item scores highest, but the policy forbids waking on external evidence alone. The connection to the backup question qualifies for one simulated wake. When the same item appears again, it adds no new evidence. Reverie-d stays quiet.
+The feed item scores highest. Policy blocks it on its own. Together with the earlier question, it qualifies for one simulated wake. The simulated agent dismisses it. Replaying the item adds no new evidence.
+
+The simulation tests the association. An agent would have to choose the follow-up question for itself. [Try the two-note tutorial](docs/GETTING_STARTED.md) to close the backup task and see how the same clue can support a different question.
 
 ### Try a read-only preview
 
-From the repository root in a POSIX shell, create a temporary home and preview its first decision.
+With [`reverie` on your PATH](docs/INSTALL.md), use a temporary home in a Linux or macOS terminal. `init` creates the starter files. `dry-run` previews a decision without saving history.
 
 ```sh
-export REVERIE_HOME="$(mktemp -d)"
-cargo run --locked -- init --seed 42
-cargo run --locked -- dry-run --trace
+(
+  demo=$(mktemp -d) || exit 1
+  REVERIE_HOME=$(cd "$demo" && pwd -P) || exit 1
+  export REVERIE_HOME
+  reverie init --seed 42 && reverie dry-run --trace
+)
 ```
 
-Expect `quiet  no_memory_files`. A fresh home has no permission to read your notes. Follow the [two-note example](docs/PROJECTION.md#approved-card-revisions) to reproduce the backup connection with local Markdown.
+Expect `quiet  no_memory_files`. A new home has no permission to read your notes. The [two-note tutorial](docs/GETTING_STARTED.md) includes Windows PowerShell instructions.
 
 ## How it works
 
-You define **cards** for questions and concepts, including the phrases that match them. Reverie-d weighs independent clues, discounts older evidence and gives recently handled topics less weight. Each decision can propose at most one connection, called a *spark*.
-
-```mermaid
-flowchart TD
-    M[Matching cards] --> G{Worth a wake?}
-    H[History and limits] --> G
-    G -->|No| Q[Stay quiet]
-    G -->|Yes| P[Propose one spark]
-```
+1. **Recognize an association.** You approve cards that define phrases, questions and relationships. Independent notes can support a connection. Copies share the same evidence.
+2. **Decide what deserves attention.** Reverie-d weighs age, repetition and limits. It proposes at most one connection, called a *spark*. Silence is a valid result.
+3. **Leave the next question to the agent.** With separate authorization, a cooperating agent can receive a spark. It might dismiss it, investigate privately or write down a new question. If that note is in an approved directory, a later scan can match it to an approved card.
 
 ### Privacy and control
 
-- `dry-run` evaluates one snapshot without writing history, spending a wake budget or learning from the preview.
-- `daemon` keeps bounded history locally. [Feed snapshots](docs/SOURCES.md) and [RAM measurements](docs/SOMATIC.md) each require explicit permission and run only in observation mode.
-- Launching an agent requires separate permission and an explicit command. The [supervised Codex CLI integration](docs/HARNESS.md) can incur model charges.
+- `dry-run` evaluates a fresh snapshot. It spends no wake budget and learns nothing from the preview.
+- `daemon` keeps local history in an unencrypted database. [Feed snapshots](docs/SOURCES.md) and [RAM readings](docs/SOMATIC.md) each require permission and work only in observation mode.
+- Reverie-d has no automatic access to Varspool’s `/me` or `/agora`. A [supervised Codex session](docs/HARNESS.md) can share workspace context with its provider and incur charges. Read the [permission model](SECURITY.md#permission-model) before connecting a program.
 
 ## Documentation
 
-**v0.0.1 is an experimental developer preview.** Real-world calibration and [unattended operation](docs/QUALIFICATION.md) are still under evaluation.
-
 | I want to… | Start here |
 | --- | --- |
-| Understand the design | [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) |
-| Explore the evidence | [Simulation results](docs/SIMULATION.md) · [Mixed inputs](docs/MIXED.md) · [Repeat wakes](docs/RECURRENCE.md) |
-| Observe my notes | [Markdown setup](docs/PROJECTION.md) · [Observation](docs/OBSERVATION.md) · [Private review](docs/EXPERIMENT.md) |
+| Get started | [Installation](docs/INSTALL.md) · [First local proposal](docs/GETTING_STARTED.md) · [Command reference](docs/CLI.md) |
+| Understand the experiment | [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) |
+| Explore the evidence | [Simulation](docs/SIMULATION.md) · [Repeat proposals](docs/RECURRENCE.md) · [Private review](docs/EXPERIMENT.md) |
+| Observe my notes | [Configuration](docs/CONFIGURATION.md) · [Markdown matching](docs/PROJECTION.md) · [Observation](docs/OBSERVATION.md) |
 | Connect an agent | [Local delivery](docs/DELIVERY.md) · [Supervised sessions](docs/HARNESS.md) · [Trial guide](docs/TRIAL.md) |
-| Manage a local installation | [Recovery](docs/RECOVERY.md) · [Login services](docs/SERVICE.md) · [Retention and withdrawal](docs/MAINTENANCE.md) |
+| Manage a home | [Recovery](docs/RECOVERY.md) · [Retention and withdrawal](docs/MAINTENANCE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 
 ## Contributing
 
 [![CI](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml/badge.svg)](https://github.com/catwalks/reverie-d/actions/workflows/ci.yml)
 
-See [Contributing](CONTRIBUTING.md) for build and test instructions. Please [report security issues privately](SECURITY.md). Reverie-d is licensed under the [Apache License 2.0](LICENSE).
+See [Contributing](CONTRIBUTING.md) for build, test and audit instructions. Please [report security issues privately](SECURITY.md). Reverie-d is licensed under the [Apache License 2.0](LICENSE).
 
 ## Acknowledgments
 

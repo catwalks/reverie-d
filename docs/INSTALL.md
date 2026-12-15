@@ -4,31 +4,7 @@
 
 The program is called `reverie` (`reverie.exe` on Windows). **v0.0.1 is an experimental developer preview.** You can run the simulator and observe local notes without an agent, a service or an API key.
 
-## Build from a checkout
-
-Check out the [Reverie-d source](https://github.com/catwalks/reverie-d) for the version you want to run. Use stable Rust with Cargo and a native C compiler and linker. The build compiles bundled SQLite and may download dependencies on the first run. From the directory containing the workspace `Cargo.toml` and `Cargo.lock`, run
-
-```sh
-cargo build --locked --release --bin reverie
-```
-
-Make that build available as `reverie` for this terminal session. Pick the command for your shell and stay in the same session for the tutorial.
-
-**Linux and macOS**
-
-```sh
-export PATH="$PWD/target/release:$PATH"
-```
-
-**Windows PowerShell**
-
-```powershell
-$env:Path = (Resolve-Path .\target\release).Path + ";" + $env:Path
-```
-
-You can also run a single command from the checkout with Cargo. For example, `cargo run --locked -- sim --scenario resume --seed 42 --trace` passes everything after `--` to the CLI.
-
-[Verify the build](#verify-the-cli) before continuing.
+[Choose a release archive](#use-a-release-archive) or [build from a checkout](#build-from-a-checkout). Both produce the same CLI. Installing it starts no service. [Unattended operation is still undergoing qualification](QUALIFICATION.md).
 
 ## Use a release archive
 
@@ -85,6 +61,32 @@ $env:Path = (Get-Location).Path + ";" + $env:Path
 ```
 
 The PATH changes above apply to the current terminal. Installation alone creates no home or login job.
+
+## Build from a checkout
+
+Check out the [Reverie-d source](https://github.com/catwalks/reverie-d) for the version you want to run. Use stable Rust with Cargo and a native C compiler and linker. The build compiles bundled SQLite and may download dependencies on the first run. From the directory containing the workspace `Cargo.toml` and `Cargo.lock`, run
+
+```sh
+cargo build --locked --release --bin reverie
+```
+
+Make that build available as `reverie` for this terminal session. Pick the command for your shell and stay in the same session for the tutorial.
+
+**Linux and macOS**
+
+```sh
+export PATH="$PWD/target/release:$PATH"
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:Path = (Resolve-Path .\target\release).Path + ";" + $env:Path
+```
+
+You can also run a single command from the checkout with Cargo. For example, `cargo run --locked -- sim --scenario resume --seed 42 --trace` passes everything after `--` to the CLI.
+
+[Verify the build](#verify-the-cli) before continuing.
 
 ## Verify the CLI
 

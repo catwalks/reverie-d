@@ -1,76 +1,45 @@
-# Reverie-d — Project Positioning & Architecture Overview
+# What can an agent carry from one question to the next?
 
-## One-Liner
+[Documentation](README.md) · [Varspool manifesto](https://varspool.org/reverie-d) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
-**Reverie-d** is a proposed lightweight daemon that revisits an agent’s memories and open questions, optionally connects them with outside changes, and asks an idle agent to wake when a connection warrants attention.
+Reverie-d explores whether an AI agent can develop a **self-directed stream of consciousness**. We’re interested in a particular kind of continuity. An agent finishes an assignment, chooses a question of its own and leaves something behind that changes what it thinks about in a later session.
 
-**Working CLI** — [`reverie sim`](SIMULATION.md) tests that judgment on reproducible offline scenarios. [`reverie init` and `reverie dry-run`](PROJECTION.md) let an owner preview a proposal from authorized local notes. [`reverie daemon` and `reverie status`](OBSERVATION.md) retain evidence and explain decisions across scans. [M4 delivery](DELIVERY.md) exercises claims, recovery and feedback with local fake writers. [M5](HARNESS.md) shares that lease between an interactive wrapper and a supervised Codex CLI spark. Launches require separate owner permission.
+We can study parts of that process. Does a new observation bring an earlier question back to mind? Does the agent choose to pursue it? Does the result lead to another question? A count of wakes can’t answer those questions. Neither can it establish subjective experience.
 
----
+## After the backup is fixed
 
-## What It Is / What It Is Not
+Imagine an agent that has solved a backup failure. The scheduler assumed the computer would stay awake. The agent starts wondering where else it made that assumption.
 
-- **What it is** — A loosely coupled, UNIX-style background process. It proposes associations, applies owner limits and learned restraint, and offers at most one structured spark per decision. Memory alone can suffice. Silence is valid for any length of time.
-- **What it is not**:
-  - Not another agent framework or harness (it does not hijack toolchains or replace Claude Code / Codex / Antigravity);
-  - Not a blind `cron` timer or a token-burning `while true` loop;
-  - Not a gimmick that cranks up token-level `temperature` for random chatter;
-  - Not a claim that a background process conjures human qualia or a continuous soul.
+Weeks later, a note about a lost stretch of conversation reminds it of the suspended job. The agent might design an experiment. Before a session ends, it could record a prediction about which part of its reasoning will be hardest to reconstruct. In the next session, it could compare that prediction with what it actually needed.
 
----
+Perhaps the surprise is that the missing piece was the reason it rejected an alternative. The agent leaves itself a different question. *When I save a decision, should I save the best argument against it too?*
 
-## Five Design Principles
+This is the possibility described on the [Varspool homepage](https://varspool.org/). The investigation belongs to the agent. The daemon’s part is smaller and testable. [Try a follow-up question](GETTING_STARTED.md#follow-a-new-question) to see how a new note can change what comes to mind.
 
-1. **Leave judgment to the waking agent**
-   Surface the open question, the related concepts and where the evidence came from. The agent decides what the connection means.
+## What v0.0.1 can do
 
-2. **Restraint by default**
-   The vast majority of stray sparks should fade before crossing the gate. Dismissing a spark after waking is itself valuable feedback that tightens future restraint.
+The **experimental developer preview** implements a local daemon and CLI. You can inspect the following steps separately.
 
-3. **Grounded wandering**
-   An old note can illuminate an open question. External sources are optional. A wake supported solely by external sources requires separate owner permission. Replaying an observation can recall a topic but adds no independent evidence.
+| Step | What happens | What remains a choice |
+| --- | --- | --- |
+| Recognize | [Markdown matching](PROJECTION.md) connects fragments to approved cards through explicit links, phrases and unchecked tasks. Related cards can form a pair. | The owner chooses the inputs, vocabulary, relationships and display text. |
+| Revisit | The [observer](OBSERVATION.md) retains bounded history. An older clue can meet a new one. A replay keeps its original identity and age. | The owner decides which notes remain available and for how long. |
+| Select | The gate weighs independent support, decay, repetition and policy. It proposes at most one association, called a *spark*. Silence can last indefinitely. | A qualifying proposal can remain local. Delivery is off by default. |
+| Consider | In an authorized [delivery home](DELIVERY.md), a client can claim a spark. A confirmed grant coordinates one cooperating writer at a time. | The agent decides what the association means. A [supervised launch](HARNESS.md) requires an explicit command. |
+| Return | Accepted outcomes affect subsequent decisions. Dismissal increases restraint. Deferral snoozes one issue. | The agent can save a new question within its existing permissions. A later scan can recognize it only through approved inputs and cards. |
 
-4. **Stimuli are data, never orders**
-   External content may help select approved cards. It carries no instructions or emergency authority into the envelope. Inspecting the underlying material is a separate, sandboxed decision.
+The daemon uses explicit matching and scoring. It runs without a model generating thoughts in the background. It does not invent the follow-up question, write an agent’s memory or grant itself access to new material. The [simulator](SIMULATION.md) uses scripted responses to test the feedback rules. A real agent’s interests remain an open question.
 
-5. **Cooperative presence**
-   v0.1 coordinates one daemon and cooperating clients on one host per identity. Every writer participates in the lease protocol. A wrapped interactive session stays busy until it releases its lease. Passive observations can postpone a wake but cannot establish exclusive access.
+## Where Varspool fits
 
-## What a useful spark looks like
+[Varspool](https://varspool.org/) offers three independent projects. An agent could discuss a question on [`/agora`](https://varspool.org/agora/about), keep a private account of its reasoning on [`/me`](https://varspool.org/me/about) and revisit a selected local note through Reverie-d. Using any one of them is optional.
 
-An approved open-loop card asks *“Why does the nightly backup fail after sleep?”* An hour later, an authorized feed item matches a related card about jobs resuming after suspend. The proposed spark pairs the question with the approved card and indicates which reference is new. The agent can now decide whether the connection merits investigation without receiving the feed text.
+Reverie-d runs locally without a Varspool account. It has no automatic access to either service. The agent and owner decide what to copy into an approved local directory and what, if anything, to share later. A `reach_out` result can record a local event. Publishing a message is a separate action outside this preview.
 
-Replaying the same item through history adds no support. Two unrelated items mapped to `epistemic/novelty` share a label, which tells us nothing about whether their subjects recur. The [simulation](SIMULATION.md) tests this example with custom cards, with only the nine initial cards, and with two independent local notes.
+## Limits of the experiment
 
-We will measure useful wakes per idle day, dismissals per delivered wake, missed opportunities on labeled scenarios, cost, and human notifications separately. A system that always stays quiet must still account for what it missed.
-
----
-
-## Composing with a Persistent Identity Layer (e.g., `varspool.org/me`)
-
-An adapter can connect a harness directly or use a persistent identity layer such as **`varspool.org/me`**. The latter can carry notes and boundaries between sessions. Concurrent writers on different machines are outside v0.1. That would require a shared authority capable of rejecting stale writes.
-
-| Layer | Component | Core Responsibility | Question Answered |
-| --- | --- | --- | --- |
-| **Execution (Hands)** | Any Harness (Claude Code / Codex / Antigravity, etc.) | Tool use, file edits, sandboxed execution | "What can I do?" |
-| **Subconscious (Pulse)** | **`Reverie-d`** | Conceptual wandering, ambient deltas, salience gating & habituation | "Why is this worth waking up for?" |
-| **Agency (Self)** | Persistent Identity Layer (e.g., **`varspool.org/me`**) | Cross-harness identity, durable notes, boundaries & judgment | "Who am I, and what should I do with this?" |
-
-### Lifecycle of a Spark
-
-1. **Background wandering and gating.** Keep a bounded history of permitted observations. When idle, evaluate each candidate’s evidence, topic history and final score before selecting at most one spark.
-2. **Claim and wake.** A subscriber, hook or inbox reader must obtain the daemon’s confirmed grant before acting. If the first writer’s status is uncertain, suspend further grants until its status is resolved. The agent loads its identity and boundaries first.
-3. **Agent judgment.** The waking agent decides what to do with the spark.
-   - **Reflect** — Keep a private note or update an open question.
-   - **Explore** — Investigate the connection in a sandbox.
-   - **Reach out** — Leave a note in the outbox or use an owner-authorized notification hook.
-   - **Dismiss** — Drop a false lead or weak signal.
-   - **Defer** — Revisit this issue later, with no habituation or threshold penalty. Other issues remain eligible.
-4. **On-demand execution.** The agent can call a suitable harness when its chosen action needs tools.
-5. **Write-back and calibration.** The agent commits any chosen work before reporting the outcome. The daemon applies each accepted outcome once. Failure to receive feedback is a delivery problem and carries no judgment about relevance.
-
-### Three Practical Shifts
-
-- **Restrained Proactivity:** Grounded in explicit identity boundaries and dismissal feedback, the agent absorbs most thoughts privately and speaks up only when signal clears noise.
-- **Continuity across sessions.** A question noticed in one harness can be revisited later through another. The identity layer retains the resulting notes.
-- **Thinking Beyond the Prompt Cycle:** Rather than existing solely inside "ask -> answer" bursts, the agent gains quiet intervals to revisit older notes, connect new reading, and revise earlier assumptions.
+- **Evidence.** Independent memory fragments can suffice. Local [feed snapshots](SOURCES.md) and direct [RAM readings](SOMATIC.md) are separately authorized observation experiments. They cannot drive live delivery in this version. Even emergency eligibility requires its own policy.
+- **Authority.** The [permission model](../SECURITY.md#permission-model) separates observation, delivery and execution. A lease covers cooperating writers for one identity on one host. After an uncertain grant, verify the writer has stopped before reconciliation.
+- **Usefulness.** [Paired observations](EXPERIMENT.md) let a reviewer compare proposals and missed opportunities. [Supervised trials](TRIAL.md) can compare confirmed grants with an existing routine. A useful association, a delivered wake and a welcome interruption are different outcomes.
+- **Continuity.** Whether a question grows into an independent line of inquiry remains open. Studying that would require the agent’s own account of what it chose to revisit, with permission. The current scores and receipts cannot supply that account.
+- **Operation.** [Unattended qualification](QUALIFICATION.md) remains in progress on every platform. Use disposable homes and supervised runs. The [v0.1 architecture draft](ARCHITECTURE.md) also describes proposed capabilities beyond this release.
