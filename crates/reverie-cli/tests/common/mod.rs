@@ -24,7 +24,9 @@ pub fn snapshot(dir: &Path) -> Tree {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let meta = path.symlink_metadata().unwrap();
-        let bytes = if meta.is_file() {
+        // Windows denies reads on the daemon's locked, empty lease file.
+        // Its length already tells us the contents. Still record its mtime.
+        let bytes = if meta.is_file() && meta.len() != 0 {
             fs::read(&path).unwrap()
         } else {
             vec![]
