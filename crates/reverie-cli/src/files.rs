@@ -316,8 +316,18 @@ impl Location {
     }
 
     fn checked_database(&self, create: bool) -> io::Result<Option<PathBuf>> {
-        for name in ["state.db-journal", "state.db-wal", "state.db-shm"] {
-            if private_file(&self.dir, name, false)?.is_some() && name != "state.db-journal" {
+        // A concurrent SQLite commit can unlink the rollback journal while
+        // we check it. Windows can report zero links on the open handle.
+        // Accept a failed check only if a fresh no-follow lookup confirms
+        // the journal has disappeared.
+        const JOURNAL: &str = "state.db-journal";
+        if let Err(error) = private_file(&self.dir, JOURNAL, false)
+            && !matches!(self.dir.symlink_metadata(JOURNAL), Err(e) if e.kind() == ErrorKind::NotFound)
+        {
+            return Err(error);
+        }
+        for name in ["state.db-wal", "state.db-shm"] {
+            if private_file(&self.dir, name, false)?.is_some() {
                 return Err(unsafe_path());
             }
         }

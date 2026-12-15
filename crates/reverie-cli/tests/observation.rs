@@ -339,6 +339,22 @@ fn state_paths_reject_multiply_linked_files() {
 
 #[cfg(unix)]
 #[test]
+fn dangling_journal_link_is_not_a_missing_journal() {
+    let h = Home::initialized();
+    h.once();
+    let journal = h.path("state.db-journal");
+    std::os::unix::fs::symlink("missing", &journal).unwrap();
+    let before = snapshot(h.0.path());
+    for args in [&["daemon", "--once"][..], &["status"]] {
+        h.invoke(args, false);
+        assert_eq!(snapshot(h.0.path()), before);
+        assert!(journal.is_symlink());
+        assert!(!h.path("missing").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn state_paths_never_follow_symlinks() {
     for name in [
         "state.db",

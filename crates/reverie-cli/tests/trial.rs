@@ -284,7 +284,8 @@ fn concurrent_ratings_serialize_without_changing_receipts() {
     assert!(
         replies
             .iter()
-            .any(|o| String::from_utf8_lossy(&o.stderr).contains("conflicting_review"))
+            .any(|o| String::from_utf8_lossy(&o.stderr).contains("conflicting_review")),
+        "{replies:?}"
     );
     assert_eq!(read(&h, REPORT)["opportunities"]["answered"], 1);
     assert_eq!(
