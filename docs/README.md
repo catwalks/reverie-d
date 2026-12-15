@@ -33,7 +33,7 @@ Consider the question *Why does the nightly backup fail after sleep?*
 
 ## Project and development
 
-The [manifesto](MANIFESTO.md) explains the motivation. [Positioning](POSITIONING.md) describes how Reverie-d fits alongside an agent and its identity. The [architecture draft](ARCHITECTURE.md) includes proposed interfaces. Its v0.1 design label is separate from the **v0.0.1 developer preview**. See the [roadmap](ROADMAP.md#milestones) for implementation status and the [changelog](../CHANGELOG.md) for releases.
+The [manifesto](MANIFESTO.md) explains the motivation. [Positioning](POSITIONING.md) describes how Reverie-d fits alongside an agent and its identity. The [architecture draft](ARCHITECTURE.md) includes proposed interfaces. Its v0.1 design label is separate from the [v0.0.1 developer preview](releases/v0.0.1.md). See the [roadmap](ROADMAP.md#milestones) for implementation status and the [changelog](../CHANGELOG.md) for releases.
 
 The [Rust core](../crates/reverie-core/src/lib.rs) evaluates supplied evidence and time. The [CLI](../crates/reverie-cli/src/main.rs) handles files, processes and reports. See [Contributing](../CONTRIBUTING.md) for workspace checks and [Security](../SECURITY.md) for private reports.
 
