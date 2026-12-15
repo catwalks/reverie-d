@@ -1,0 +1,25 @@
+Reverie-d
+Copyright 2026 varspool.org
+https://varspool.org/reverie-d
+
+Copyright 2026 ConstaVitality Inc.
+https://constavitality.ai/
+
+Reverie-d is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Additional attributions for binary distributions
+
+The archives include dependency license texts in THIRD_PARTY_NOTICES.txt
+and Rust standard library notices in COPYRIGHT-library.html.
+
+pulldown-cmark (MIT)
+Copyright 2015 Google Inc. All rights reserved.
+Copyright 2017 Google Inc. All rights reserved.
+Copyright 2018 Google LLC
+
+Code adapted from vec_map in clap_builder (MIT)
+Copyright (c) 2015 The Rust Project Developers
+
+Unicode data used by caseless, unicode-ident, unicode-normalization,
+unicode-script and unicode-width (Unicode License v3)
+Copyright © 1991-2026 Unicode, Inc.
