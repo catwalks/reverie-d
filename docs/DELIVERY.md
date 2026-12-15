@@ -1,6 +1,6 @@
 # Local delivery with fake writers
 
-[Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Claim protocol](ARCHITECTURE.md#delivery)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Claim protocol](ARCHITECTURE.md#delivery)
 
 **M4 is opt-in.** The daemon coordinates cooperating clients of one local identity. The fake clients simulate work, renew their leases and report outcomes. The fake commands never start a harness or send a message. The [supervised Codex integration](HARNESS.md) uses the same coordinator with a separate, mutually exclusive owner configuration. Use a disposable home. The default daemon still runs in observation-only mode.
 

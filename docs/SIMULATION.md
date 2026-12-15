@@ -1,6 +1,6 @@
-# First milestone — `reverie sim`
+# Offline simulation with `reverie sim`
 
-[Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [简体中文](zh/SIMULATION.zh-CN.md)
+[Documentation](README.md) · [Positioning](POSITIONING.md) · [Architecture](ARCHITECTURE.md) · [Try local notes](GETTING_STARTED.md)
 
 **Status — implemented, scenario and model version 1.** This deterministic offline experiment tests whether the gate can surface a useful connection, explain its choice, and stay quiet when the apparent connection is only an echo. It compares a scalar Kalman estimator with simple decay.
 
@@ -12,7 +12,7 @@ From the workspace root, build with stable Rust and Cargo. The first build may f
 cargo build --release --locked
 ./target/release/reverie sim --scenario resume --seed 42 --model both --trace
 ./target/release/reverie sim --scenario silence --days 30 --seed 42
-./target/release/reverie sim --model both --seed 42 --json > comparison.json
+./target/release/reverie sim --model both --seed 42 --json > target/comparison.json
 ```
 
 Use `--trace` for readable decisions or `--json` for the complete report on stdout. Runtime and peak heap bytes go to stderr per scenario and model, including controls and checks. The fixed v1 fixtures record the seed (default 0) and use no random draws. Use `cargo test --locked --workspace` to run the unit and CLI tests.

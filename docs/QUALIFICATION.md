@@ -1,6 +1,6 @@
 # Observation service qualification
 
-[Roadmap](ROADMAP.md) · [User services](SERVICE.md) · [Recovery](RECOVERY.md) · [Maintenance](MAINTENANCE.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [User services](SERVICE.md) · [Recovery](RECOVERY.md) · [Maintenance](MAINTENANCE.md)
 
 M8e tests observation in the owner's login session. **No platform has completed unattended qualification.** Native macOS and Windows are the primary targets. Linux and WSL2 use the same user unit, with separate availability checks for WSL2. Login-independent operation, launching an agent, notifications and machine wake remain outside this test. Keep the M7b pilot on its pinned binary, schedule and one-launch agreement.
 

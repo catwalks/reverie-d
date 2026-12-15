@@ -1,8 +1,10 @@
-# Memory projection for M2
+# How Markdown becomes evidence
 
-[Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Simulation reference](SIMULATION.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Simulation reference](SIMULATION.md)
 
-**Implemented, version 1.** M1 starts with observations such as “memory A activates `loops/backup` at 0.65.” M2 derives the card, strength and origin from authorized Markdown and explains rejected matches. The weights are experimental. Real-world calibration remains open.
+**Implemented, version 1.** A simulation starts with observations such as “memory A activates `loops/backup` at 0.65.” Projection derives the card, strength and origin from authorized Markdown and explains rejected matches. The weights are experimental. Real-world calibration remains open.
+
+For a step-by-step exercise, [make your first proposal with two local notes](GETTING_STARTED.md). This reference explains how each file and score affects the result.
 
 ## 1. What a dry run does
 
@@ -58,7 +60,7 @@ Only use mirrors approved as local memory. Mixed transcripts, quoted feed archiv
 
 ### Approved card revisions
 
-Use the Markdown and YAML format in [Layer 1](ARCHITECTURE.md). A card has a stable ID, a kind, an approved display body, and optional aliases, `related` and `conflicts` edges. The examples below are additional cards for the fixture. They are never part of the nine default cards.
+Use the Markdown and YAML format in [Layer 1](ARCHITECTURE.md). A card has a stable ID, a kind, an approved display body, and optional aliases, `related` and `conflicts` edges. The examples below are additional cards for the fixture. They are never part of the nine default cards. The [walkthrough](GETTING_STARTED.md#define-the-question-and-the-clue) includes approval commands for Linux, macOS and Windows.
 
 ```markdown
 ---

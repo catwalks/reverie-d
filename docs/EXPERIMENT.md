@@ -1,6 +1,6 @@
-# M7a · Paired observation and private review
+# Paired observation and private review
 
-[Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Mixed simulation](MIXED.md) · [Routine timing](HARNESS.md#compare-before-launching)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Mixed simulation](MIXED.md) · [Routine timing](HARNESS.md#compare-before-launching)
 
 The experiment asks which opportunities each configuration would propose to the same agent at the same time. A reviewer can judge both proposed and suppressed opportunities. **Participation is off by default.** The experiment cannot grant a wake, launch an agent, change the gate, spend budget or send a notification.
 

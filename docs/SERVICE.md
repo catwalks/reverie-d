@@ -1,6 +1,6 @@
 # Observation as a user service
 
-[Roadmap](ROADMAP.md) · [Recovery and health](RECOVERY.md) · [Observation](OBSERVATION.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Recovery and health](RECOVERY.md) · [Observation](OBSERVATION.md)
 
 M8c adds an experimental login service for one local observation home. It can start an armed observer immediately and at subsequent logins. Installation is a separate owner action. `init`, `lifecycle arm`, manual observation and upgrades never register a job. The service has no delivery, harness, writer, notification or machine wake permission. Leave one-launch experiments such as M7b on their agreed binary and schedule.
 

@@ -1,6 +1,6 @@
-# M6c · Memory, feeds and physical measurements
+# Comparing notes, feeds and RAM together
 
-[Roadmap](ROADMAP.md) · [Simulation](SIMULATION.md) · [Observer](OBSERVATION.md) · [Feeds](SOURCES.md) · [Physical measurements](SOMATIC.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Simulation](SIMULATION.md) · [Observer](OBSERVATION.md) · [Feeds](SOURCES.md) · [Physical measurements](SOMATIC.md)
 
 **Adding a source can displace a later opportunity.** In this synthetic experiment, a feed and a low RAM reading together make a weak memory connection strong enough for simple decay to spend the last routine slot. Each additional source helps on its own. The combined result depends on when the gate spends its budget.
 

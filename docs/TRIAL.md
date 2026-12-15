@@ -1,6 +1,6 @@
-# M7c · Supervised wake trials
+# Supervised wake trials
 
-[Roadmap](ROADMAP.md) · [Observation study](EXPERIMENT.md) · [Harness](HARNESS.md) · [Delivery](DELIVERY.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observation study](EXPERIMENT.md) · [Harness](HARNESS.md) · [Delivery](DELIVERY.md)
 
 The trial compares two ways of waking the same identity. The coordinator records discretionary spark grants and their eventual outcomes. A reviewer records actual wakes from the existing routine and judges usefulness and human interruptions. Independently sampled opportunities let both approaches miss the same worthwhile moment.
 

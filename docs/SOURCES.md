@@ -1,6 +1,6 @@
-# M6a · External observation
+# Observing local RSS and Atom snapshots
 
-[Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Recurrence](RECURRENCE.md) · [Simulation](SIMULATION.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Recurrence](RECURRENCE.md) · [Simulation](SIMULATION.md)
 
 ## Owner contract
 

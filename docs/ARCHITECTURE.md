@@ -1,6 +1,6 @@
 # Reverie-d v0.1 — Architecture and protocol draft
 
-[Positioning](POSITIONING.md) · [First milestone](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
+[Documentation](README.md) · [Positioning](POSITIONING.md) · [Simulation](SIMULATION.md) · [简体中文](zh/ARCHITECTURE.zh-CN.md)
 
 **Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7c](TRIAL.md) measures supervised delivery and routine wake outcomes in a separate opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. [M8b–c](SERVICE.md) bound retries and add opt-in login services. [M8d](MAINTENANCE.md) pins study retention and supports explicit withdrawal and controlled migration. [M8e](QUALIFICATION.md) exercises login services and measures their resource use in synthetic homes. Network acquisition remains planned.
 
@@ -332,12 +332,16 @@ An adapter for a persistent identity would own credentials, maintain a separate 
 
 ### 5.5 Inspection & Debugging CLI Surface
 
+See the [command reference](CLI.md) for the v0.0.1 developer preview. The v0.1 design also includes the planned commands below.
+
 Available offline
 
 - [`reverie init --seed <seed>`](PROJECTION.md) creates missing files, including the fixed v1 profile and approvals for newly created stock cards.
 - [`reverie dry-run [--trace | --json]`](PROJECTION.md) previews a fresh memory snapshot without persistent changes or delivery.
 - [`reverie daemon [--once] [--json]`](OBSERVATION.md) observes approved local memory and commits a bounded SQLite snapshot.
 - [`reverie lifecycle arm` and `reverie lifecycle stop`](RECOVERY.md) control daemon starts. `reverie daemon --recover` requires armed observation authority. `reverie health` reports local operational state without disclosing decisions.
+- [`reverie lifecycle` maintenance commands](MAINTENANCE.md) manage retention, withdrawal, upgrade and rollback for eligible observation homes.
+- [`reverie service`](SERVICE.md) manages an opt-in observation job for the current login.
 - [`reverie status [--json]`](OBSERVATION.md) reads the latest committed decision, supporting evidence and recent summaries.
 - [`reverie sim`](SIMULATION.md) runs the offline acceptance suite.
 - [`reverie shadow`](HARNESS.md#compare-before-launching) compares retained observation-only polls with routine wake times.
@@ -351,6 +355,7 @@ Available with [local delivery](DELIVERY.md#controls)
 - `reverie pause [SECONDS]` and `reverie resume` control new sparks.
 - `reverie status --json` also reports the current lease, budget, gate state and pending export work.
 - `reverie feedback` accepts a private grant context. `reverie reconcile` resolves an uncertain generation after verification.
+- [`reverie trial`](TRIAL.md) records routine wakes and private ratings for a separately authorized comparison.
 
 Available with [owner-approved launches](HARNESS.md)
 
@@ -367,7 +372,7 @@ Planned runtime commands
 
 ## Section 6 — Proposed stack and workspace
 
-Build the simulator as an I/O-free Rust core plus a thin CLI. Add platform and storage dependencies when the corresponding runtime work begins.
+The sections below describe the proposed v0.1 design. For the current build, see the [core](../crates/reverie-core/Cargo.toml) and [CLI](../crates/reverie-cli/Cargo.toml) dependencies, [release targets](INSTALL.md#use-a-release-archive) and [configuration files](CONFIGURATION.md).
 
 ### 6.1 Target Platforms
 - **First-class v0.1 targets**: **Linux**, **macOS**, and **Windows** (pre-built per-platform single binaries so any desktop/server agent can self-deploy with zero runtime dependencies).

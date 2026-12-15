@@ -1,6 +1,6 @@
 # Observation recovery and health
 
-[Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md)
 
 M8a defines which daemon starts are allowed. M8b adds bounded retries inside a running observation worker and keeps track of interrupted polls across process restarts. All examples here run from a terminal. M8c adds an optional [login service](SERVICE.md) for native macOS, Windows and Linux, including an already running WSL2 distribution. Arming alone never registers a service.
 

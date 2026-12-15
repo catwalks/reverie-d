@@ -1,6 +1,6 @@
 # One supervised Codex CLI identity
 
-[Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Local delivery](DELIVERY.md) · [Architecture](ARCHITECTURE.md#delivery)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Local delivery](DELIVERY.md) · [Architecture](ARCHITECTURE.md#delivery)
 
 M5 gives one owner two independent ways to use the same local writer lease. `reverie wrap -- codex` starts a requested interactive session. `reverie codex` asks for one discretionary spark. The daemon never launches an agent by itself. Both permissions default to off.
 

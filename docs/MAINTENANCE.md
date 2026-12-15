@@ -1,6 +1,6 @@
 # Observation maintenance and withdrawal
 
-[Recovery](RECOVERY.md) · [User services](SERVICE.md) · [Experiments](EXPERIMENT.md) · [Roadmap](ROADMAP.md)
+[Documentation](README.md) · [Recovery](RECOVERY.md) · [User services](SERVICE.md) · [Experiments](EXPERIMENT.md) · [Roadmap](ROADMAP.md)
 
 M8d is an explicit migration for an already armed, observation-only home. Existing homes keep their current schema and behavior until the owner upgrades them. A home with a delivery coordinator or trial history is ineligible. Leave the M7b pilot on its agreed schedule and binary.
 

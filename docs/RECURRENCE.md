@@ -1,6 +1,6 @@
 # Can old notes wake an agent twice?
 
-[Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md) · [Reproducible experiment](../crates/reverie-cli/src/observer/delivery/tests/recurrence.rs)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observation](OBSERVATION.md) · [Delivery](DELIVERY.md) · [Reproducible experiment](../crates/reverie-cli/src/observer/delivery/tests/recurrence.rs)
 
 **Yes, through two different paths.** A returning copy can receive a new origin after the observer forgets it. Even with both original identities intact, a different pair of cards can win for the same question on exactly the same support. Both paths produced a second committed grant with the default grace period, retention and cooldown. An unchanged, already handled pair stayed blocked through cooldown and restart.
 

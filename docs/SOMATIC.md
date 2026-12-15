@@ -1,6 +1,6 @@
-# M6b · Direct physical measurements
+# Observing RAM usage
 
-[Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Gate order](ARCHITECTURE.md#34-gate-order) · [Simulation](SIMULATION.md)
+[Documentation](README.md) · [Roadmap](ROADMAP.md) · [Observer](OBSERVATION.md) · [Gate order](ARCHITECTURE.md#34-gate-order) · [Simulation](SIMULATION.md)
 
 **Observation only.** The daemon can sample the fraction of physical RAM in use and report when a sustained reading would qualify for emergency priority. This feature is off by default. A proposal cannot grant a lease, spend a wake budget, launch an agent, train the model or notify anyone. Treat the thresholds below as experimental.
 
