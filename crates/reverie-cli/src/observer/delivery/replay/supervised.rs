@@ -341,6 +341,7 @@ impl Supervisor {
                 Err(io::Error::other("writer_uncertain"))
             }
         };
+        let renewed = Invocation::now()?;
         renew(run)?;
         self.review.verify(&self.root, &run.book)?;
         self.control()?;
@@ -348,33 +349,50 @@ impl Supervisor {
             return Ok((Completion::NoFeedback, "dispatch_window_closed"));
         }
         let start = Instant::now();
+        let end = Invocation::now()? + INVOCATION;
+        Invocation::pulse(&scratch, end, renewed)?;
         let mut tree = match Tree::spawn(command, false) {
             Ok(tree) => tree,
             Err(LaunchFailure::Stopped) => return Ok((Completion::NoFeedback, "launch_failed")),
             Err(LaunchFailure::Uncertain) => return Err(io::Error::other("writer_uncertain")),
         };
-        self.started += 1;
+        let mut started = false;
         let mut supervise = || -> io::Result<_> {
             run.ledger
                 .db
                 .execute(
-                    "UPDATE attempts SET started=1 WHERE generation=?",
+                    "UPDATE attempts SET launched=1 WHERE generation=?",
                     [proof.generation],
                 )
                 .map_err(Failure::from)?;
-            self.log(run, json!({"process_start":proof.generation}))?;
+            self.log(run, json!({"launcher_start":proof.generation}))?;
             let mut next = start + Duration::from_secs(2);
             loop {
+                let done = tree.poll()?;
+                if !started && Invocation::started(&scratch)? {
+                    started = true;
+                    self.started += 1;
+                    run.ledger
+                        .db
+                        .execute(
+                            "UPDATE attempts SET started=1 WHERE generation=? AND launched=1",
+                            [proof.generation],
+                        )
+                        .map_err(Failure::from)?;
+                    self.log(run, json!({"process_start":proof.generation}))?;
+                }
                 self.control()?;
                 if start.elapsed() >= INVOCATION {
                     return Err(io::Error::other("timeout_uncertain"));
                 }
-                if let Some(status) = tree.poll()? {
-                    return Ok(status);
-                }
                 if Instant::now() >= next {
+                    let renewed = Invocation::now()?;
                     renew(run)?;
+                    Invocation::pulse(&scratch, end, renewed)?;
                     next = Instant::now() + Duration::from_secs(2);
+                }
+                if let Some(status) = done {
+                    return Ok(status);
                 }
                 std::thread::sleep(HEARTBEAT);
             }
@@ -387,6 +405,13 @@ impl Supervisor {
             }
         };
         self.log(run,json!({"process_end":proof.generation,"elapsed_ms":start.elapsed().as_millis(),"success":status.success()}))?;
+        if status.code() == Some(124) {
+            self.control()?;
+            return Err(io::Error::other("writer_uncertain"));
+        }
+        if !started {
+            return Ok((Completion::NoFeedback, "launch_failed"));
+        }
         if !status.success() {
             return Ok((Completion::NoFeedback, "unsuccessful_exit"));
         }

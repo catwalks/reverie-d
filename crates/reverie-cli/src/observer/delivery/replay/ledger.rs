@@ -15,6 +15,7 @@ use super::timeline::{self, DAILY, START};
 use crate::observer::store::{Failure, Result};
 
 pub(super) const SPARKS: usize = 7;
+pub(super) const LEASE_S: u64 = 6;
 const LIMIT: Failure = Failure("attempt_limit");
 const INVALID: Failure = Failure("invalid_experiment_state");
 
@@ -37,6 +38,7 @@ impl Ledger {
             generation INTEGER PRIMARY KEY,
             day INTEGER NOT NULL,
             spark INTEGER UNIQUE,
+            launched INTEGER NOT NULL DEFAULT 0,
             started INTEGER NOT NULL DEFAULT 0
         ) STRICT;",
         )?;
@@ -49,7 +51,7 @@ impl Ledger {
             fake_writers: !supervised,
             codex: supervised,
             wrap: supervised,
-            lease_s: 6,
+            lease_s: LEASE_S,
             ..Policy::default()
         };
         Ok(Self {

@@ -79,6 +79,10 @@ struct Study {
 
 impl Study {
     fn new(action: &str) -> Self {
+        Self::with_program(&format!("{PEER}\n{action}\n"))
+    }
+
+    fn with_program(script: &str) -> Self {
         let base = tempfile::tempdir().unwrap();
         let path = base.path().join("study");
         fs::create_dir(&path).unwrap();
@@ -88,9 +92,8 @@ impl Study {
         let socket = base.path().join("mock.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         listener.set_nonblocking(true).unwrap();
-        let script = format!("{PEER}\n{action}\n");
         let program = base.path().join("offline-peer");
-        fs::write(&program, &script).unwrap();
+        fs::write(&program, script).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -99,7 +102,7 @@ impl Study {
         let info = success(cli().arg("describe").output().unwrap());
         let text=toml::to_string(&json!({
             "study":path,"policy":"m7-v1","executable":program,"provider_socket":socket,
-            "executable_sha256":revision(&script),"build_sha256":info["build_sha256"],
+            "executable_sha256":revision(script),"build_sha256":info["build_sha256"],
             "fixture_sha256":info["fixture_sha256"],"model":"offline-model","effort":"medium",
             "cli_version":"stand-in","authorize_codex":true,"authorize_workspace_writes":true,
             "retain_private_timeline":true,"reviewer":"operator","synthetic_mixed":true,
@@ -359,11 +362,12 @@ fn operator_stop_and_supervisor_crash_fence_a_real_child_until_reconciliation() 
 #[test]
 #[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
 fn expires_a_real_lease_while_the_experiment_clock_is_frozen() {
-    let s = Study::new("sleep 20");
+    let s = Study::new("sleep 6.5; touch notes/escaped.md");
     let child = s.launch();
     let pid = Pid::from_raw(child.id() as i32);
     kill(pid, Signal::SIGSTOP).unwrap();
-    thread::sleep(Duration::from_millis(6500));
+    thread::sleep(Duration::from_millis(7100));
+    assert!(!s.file("workspace/notes/escaped.md").exists());
     kill(pid, Signal::SIGCONT).unwrap();
     fails(child.wait_with_output().unwrap(), "writer_uncertain");
     assert_eq!(s.inspect()["last_virtual_utc"], 1893974460_u64);
@@ -379,4 +383,19 @@ fn a_real_invocation_timeout_is_independent_of_pacing_and_renewal() {
     fails(child.wait_with_output().unwrap(), "timeout_uncertain");
     assert!((178..190).contains(&start.elapsed().as_secs()));
     interrupted(&s);
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip and Python 3"]
+fn a_missing_interpreter_does_not_count_as_an_adapter_start() {
+    let s = Study::with_program("#!/absent\n");
+    fails(s.command("supervise").output().unwrap(), "launch_failed");
+    let status = s.inspect();
+    assert_eq!(status["reserved"], 1);
+    assert_eq!(status["launchers_started"], 1);
+    assert_eq!(status["processes_started"], 0);
+    assert_eq!(status["receipts"], 1);
+    assert_eq!(status["debits"], 0);
+    assert!(fs::read(s.file("requests")).unwrap().is_empty());
+    s.dispose();
 }

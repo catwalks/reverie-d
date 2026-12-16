@@ -20,6 +20,9 @@ readonly_bind /usr/bin usr/bin
 arch=$(uname -m)-linux-gnu
 mkdir "usr/lib/$arch"
 readonly_bind "/usr/lib/$arch" "usr/lib/$arch"
+stdlib=$(/usr/bin/python3 -ISB -c 'import sys; print("python%d.%d" % sys.version_info[:2])')
+mkdir "usr/lib/$stdlib"
+readonly_bind "/usr/lib/$stdlib" "usr/lib/$stdlib"
 if [ -d /usr/lib64 ]; then
     mkdir usr/lib64
     readonly_bind /usr/lib64 usr/lib64
@@ -45,9 +48,20 @@ mount -o remount,bind,nosuid,nodev,noexec reply
 mount -o remount,ro,nosuid,nodev tmpfs .
 mount -t tmpfs -o size=64M,nosuid,nodev tmpfs tmp
 mkdir -p tmp/home/.codex
+unset OLDPWD
+export PWD=/work
 export HOME=/tmp/home CODEX_HOME=/tmp/home/.codex USER=notebook SHELL=/bin/sh
 export PATH=/usr/bin:/bin LANG=C.UTF-8
-# No host command or environment survives this point. The exec'd adapter
-# becomes PID 1. The kernel tears down its descendants on exit.
+# A trusted namespace init reports a successful exec. The marker descriptor
+# is never inherited by the adapter. Exiting PID 1 reaps the whole namespace.
 exec /usr/sbin/chroot . /usr/bin/setpriv --no-new-privs --bounding-set=-all \
-    /bin/sh -ec 'cd /work; exec /codex "$@"' run "$@"
+    /usr/bin/python3 -ISB -c '
+import os
+import subprocess
+import sys
+
+peer = subprocess.Popen(["/codex", *sys.argv[1:]], cwd="/work", close_fds=True)
+os.write(3, b"1")
+os.close(3)
+sys.exit(0 if peer.wait() == 0 else 1)
+' "$@" 3>"$base/started"

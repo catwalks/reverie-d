@@ -58,6 +58,9 @@ pub(super) enum Adapter<'a> {
         socket: &'a Path,
         limit: u64,
         expires: u64,
+        from: u64,
+        socket_id: (u64, u64),
+        approval: &'a str,
     },
 }
 
@@ -88,11 +91,15 @@ impl Invocation {
                 socket,
                 limit,
                 expires,
+                from,
+                socket_id,
+                approval,
             } => {
                 if digest(path, &mut file)? != sha256 {
                     return Err(io::Error::other("executable_changed"));
                 }
-                serde_json::json!({"model":model,"socket":socket,"limit":limit,"expires":expires})
+                serde_json::json!({"model":model,"socket":socket,"limit":limit,"from":from,
+                    "expires":expires,"socket_id":socket_id,"approval":approval})
             }
         };
         fs::write(base.join("provider.json"), serde_json::to_vec(&provider)?)?;
@@ -146,6 +153,34 @@ impl Invocation {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         Ok(Self { scratch, command })
+    }
+
+    // The watchdog in the outer namespace also expires while the Rust
+    // supervisor is stalled. Publish only a successfully renewed lease.
+    pub fn now() -> io::Result<std::time::Duration> {
+        nix::time::ClockId::CLOCK_BOOTTIME
+            .now()
+            .map(Into::into)
+            .map_err(io::Error::other)
+    }
+
+    pub fn pulse(
+        scratch: &TempDir,
+        end: std::time::Duration,
+        renewed: std::time::Duration,
+    ) -> io::Result<()> {
+        let lease = renewed + std::time::Duration::from_secs(super::ledger::LEASE_S);
+        let root = Location::absolute(scratch.path(), false)?;
+        let ns = lease.min(end).as_nanos().to_string();
+        files::export(&root.dir, "deadline", Some(ns.as_bytes()))
+    }
+
+    pub fn started(scratch: &TempDir) -> io::Result<bool> {
+        match fs::read(scratch.path().join("started")) {
+            Ok(data) => Ok(data == b"1"),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn answer(scratch: &TempDir) -> io::Result<Completion> {
