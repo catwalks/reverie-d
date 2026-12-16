@@ -17,8 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
 
-fn cli() -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_reverie"));
+fn cli(binary: &Path) -> Command {
+    let mut c = Command::new(binary);
     c.env_remove("REVERIE_HOME")
         .env("TEST_CREDENTIAL", "CANARY")
         .arg("replay");
@@ -72,6 +72,8 @@ echo started > notes/started.md
 
 struct Study {
     base: TempDir,
+    binary: PathBuf,
+    _build: TempDir,
     path: PathBuf,
     listener: UnixListener,
     digest: String,
@@ -99,7 +101,14 @@ impl Study {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        let info = success(cli().arg("describe").output().unwrap());
+        // A rebuild during the real timeout must not replace the pinned
+        // supervisor with a different reader before reconciliation.
+        let source = Path::new(env!("CARGO_BIN_EXE_reverie"));
+        let build = tempfile::tempdir_in(source.parent().unwrap()).unwrap();
+        let binary = build.path().join("reverie");
+        // No writable handle for a simultaneous fork to inherit (ETXTBSY).
+        fs::hard_link(source, &binary).unwrap();
+        let info = success(cli(&binary).arg("describe").output().unwrap());
         let text=toml::to_string(&json!({
             "study":path,"policy":"m7-v1","executable":program,"provider_socket":socket,
             "executable_sha256":revision(script),"build_sha256":info["build_sha256"],
@@ -111,6 +120,8 @@ impl Study {
         fs::write(path.join("approval.toml"), &text).unwrap();
         Self {
             base,
+            binary,
+            _build: build,
             path,
             listener,
             digest: revision(&text),
@@ -118,7 +129,7 @@ impl Study {
     }
 
     fn command(&self, action: &str) -> Command {
-        let mut c = cli();
+        let mut c = cli(&self.binary);
         c.arg(action)
             .arg("--study")
             .arg(&self.path)
@@ -234,7 +245,7 @@ fn changed_agreement_executable_or_missing_consent_refuses_before_use() {
     assert!(!s.path.join("consumed").exists());
     assert!(!s.path.join("run").exists());
     fails(
-        cli()
+        cli(&s.binary)
             .arg("rehearse")
             .arg("--stop-file")
             .arg(file)
