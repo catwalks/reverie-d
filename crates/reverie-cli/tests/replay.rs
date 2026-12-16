@@ -136,7 +136,7 @@ impl Study {
             .env("REVERIE_HOME", self.base.path().join("ordinary"))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if action == "supervise" {
+        if matches!(action, "supervise" | "verify") {
             c.args(["--approval", &self.digest]);
         }
         c
@@ -404,4 +404,74 @@ fn a_missing_interpreter_does_not_count_as_an_adapter_start() {
     assert_eq!(status["debits"], 0);
     assert!(fs::read(s.file("requests")).unwrap().is_empty());
     s.dispose();
+}
+
+#[test]
+fn preflight_is_read_only_and_never_contacts_the_gateway_or_authorizes_a_stale_study() {
+    let mut study = Study::new("exit 17");
+    let pins = success(study.command("verify").output().unwrap());
+    assert_eq!(pins["pins_valid"], true);
+    assert_eq!(pins["consumed"], false);
+    assert_eq!(pins["mixed"], true);
+    assert!(study.listener.accept().is_err());
+    fs::write(study.path.join("old-notes.md"), "unrelated").unwrap();
+    fails(
+        study.command("verify").output().unwrap(),
+        "fresh_study_required",
+    );
+    fs::remove_file(study.path.join("old-notes.md")).unwrap();
+    let file = study.path.join("approval.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    let p: Value = toml::from_str(&text).unwrap();
+    for (key, value) in [
+        ("authorize_codex", json!(false)),
+        ("authorize_workspace_writes", json!(false)),
+        ("retain_private_timeline", json!(false)),
+        ("reviewer", json!("writer")),
+        ("policy", json!("ordinary")),
+        ("max_requests", json!(0)),
+        ("build_sha256", json!("other")),
+        ("fixture_sha256", json!("other")),
+        ("authorized_until", json!(1)),
+        ("delete_by", json!(9_999_999_999u64)),
+        ("effort", json!("unbounded")),
+        ("model", json!("--extra")),
+    ] {
+        let mut changed = p.clone();
+        changed[key] = value;
+        let text = toml::to_string(&changed).unwrap();
+        study.digest = revision(&text);
+        fs::write(&file, text).unwrap();
+        fails(
+            study.command("verify").output().unwrap(),
+            "invalid_experiment_approval",
+        );
+    }
+    assert!(study.listener.accept().is_err());
+    assert!(!study.path.join("consumed").exists());
+    assert!(!study.path.join("run").exists());
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn withdrawal_halts_dispatch_and_does_not_prevent_private_disposal() {
+    let study = Study::new("sleep 3; touch notes/escaped.md");
+    let child = study.launch();
+    fs::remove_file(study.path.join("approval.toml")).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(!study.file("workspace/notes/escaped.md").exists());
+    let status = study.inspect();
+    assert_eq!(status["uncertain"], true);
+    assert_eq!(status["debits"], 1);
+    success(
+        study
+            .command("reconcile")
+            .args(["2", "--stopped", "--no-feedback"])
+            .output()
+            .unwrap(),
+    );
+    success(study.command("dispose").arg("--stopped").output().unwrap());
+    assert!(!study.path.join("run").exists());
+    assert!(study.path.join("consumed").exists());
 }

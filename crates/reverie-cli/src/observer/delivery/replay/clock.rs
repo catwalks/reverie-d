@@ -18,6 +18,7 @@ pub(super) struct Timer {
     boot: Option<Duration>,
     end: Instant,
     pace_end: Option<Instant>,
+    due: Cell<Instant>,
     expires: Option<u64>,
 }
 
@@ -35,6 +36,7 @@ impl Timer {
         Self {
             started,
             calendar: Cell::new(SystemTime::now()),
+            due: Cell::new(started),
             #[cfg(target_os = "linux")]
             boot: nix::time::ClockId::CLOCK_BOOTTIME
                 .now()
@@ -103,6 +105,19 @@ impl Timer {
             })
     }
 
+    // Advance the prior absolute deadline only for intentional freezes.
+    // Charging scan costs again as sleep would accumulate lateness.
+    pub fn pause(&self, elapsed: Duration) {
+        self.due.set(self.due.get() + elapsed);
+    }
+
+    fn next(&self, completed: u64, end: Instant) -> Instant {
+        let prior = self.due.get().min(end);
+        let target = prior + end.duration_since(prior) / (SCANS + 1 - completed) as u32;
+        self.due.set(target);
+        target
+    }
+
     pub fn pace(
         &self,
         completed: u64,
@@ -111,9 +126,8 @@ impl Timer {
         let Some(end) = self.pace_end else {
             return Ok(());
         };
-        let now = Instant::now();
         // Include the final minute even though the end itself has no scan.
-        let next = now + end.saturating_duration_since(now) / (SCANS + 1 - completed) as u32;
+        let next = self.next(completed, end);
         loop {
             self.check()?;
             control()?;
@@ -129,6 +143,36 @@ impl Timer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_pauses_redistribute_pacing_and_the_last_deadline_stays_fixed() {
+        let t = Timer::new(Some(Duration::from_secs(180)), None);
+        let end = t.pace_end.unwrap();
+        let start = t.started;
+        t.pause(Duration::from_secs(12));
+        let first = t.next(1, end);
+        assert_eq!(
+            first,
+            start + Duration::from_secs(12) + Duration::from_secs(168) / (SCANS as u32)
+        );
+        // Deadlines follow prior targets, not when the previous scan ended.
+        let mut last = first;
+        for i in 2..=SCANS {
+            if i == 5041 {
+                t.pause(Duration::from_secs(40));
+            }
+            let next = t.next(i, end);
+            assert!(next > last && next <= end);
+            last = next;
+        }
+        assert_eq!(last, end);
+        let overrun = Timer::new(Some(Duration::from_secs(1)), None);
+        overrun.pause(Duration::from_secs(2));
+        assert_eq!(
+            overrun.next(1, overrun.pace_end.unwrap()),
+            overrun.pace_end.unwrap()
+        );
+    }
+
     #[test]
     fn calendar_corrections_only_shorten_authority() {
         let timer = Timer::new(None, None);

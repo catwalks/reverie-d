@@ -37,7 +37,11 @@ pub(super) fn rehearse(
     seconds: Option<u64>,
     stop_file: Option<PathBuf>,
 ) -> io::Result<Value> {
-    let temp = tempfile::Builder::new().prefix("reverie-m7-").tempdir()?;
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .prefix("reverie-m7-")
+        .tempdir()?;
     let root = Location::absolute(temp.path(), false)?;
     let mut supervisor = Supervisor {
         root,
@@ -110,7 +114,7 @@ impl Supervisor {
     fn control(&self) -> io::Result<()> {
         self.timer.check()?;
         if let Some(approval) = &self.approval {
-            approval.check()?;
+            approval.check_run(&self.root)?;
         }
         if self.stop_file.as_ref().is_some_and(
             |p| !matches!(p.symlink_metadata(),Err(e) if e.kind()==io::ErrorKind::NotFound),
@@ -171,6 +175,7 @@ impl Supervisor {
     }
 
     fn run(&mut self, mixed: bool) -> io::Result<Value> {
+        self.paused_since = Some(Instant::now());
         let mut run = self.setup(mixed)?;
         let result = self.play(&mut run).and_then(|()| run.ledger.verify_close());
         self.resume();
@@ -221,12 +226,13 @@ impl Supervisor {
 
     fn resume(&mut self) {
         if let Some(pause) = self.paused_since.take() {
-            self.pauses += pause.elapsed();
+            let elapsed = pause.elapsed();
+            self.timer.pause(elapsed);
+            self.pauses += elapsed;
         }
     }
 
     fn play(&mut self, run: &mut Run) -> io::Result<()> {
-        self.paused_since = Some(Instant::now());
         self.release(run)?;
         self.review
             .verify(&self.root, &run.book, &run.timeline.released)?;

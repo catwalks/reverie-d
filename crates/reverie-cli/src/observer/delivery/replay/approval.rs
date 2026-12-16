@@ -95,6 +95,7 @@ fn socket(path: &Path) -> io::Result<(u64, u64)> {
     let m = fs::symlink_metadata(path)?;
     if !m.file_type().is_socket()
         || fs::metadata(parent.path())?.mode() & 0o077 != 0
+        || fs::metadata(parent.path())?.uid() != m.uid()
         || m.uid() != fs::metadata("/proc/self")?.uid()
     {
         return Err(invalid());
@@ -146,8 +147,32 @@ impl Approval {
         })
     }
 
+    fn unused(&self) -> io::Result<()> {
+        if !matches!(self.study.dir.symlink_metadata("consumed"),Err(e) if e.kind()==io::ErrorKind::NotFound)
+        {
+            return Err(io::Error::other("approval_already_consumed"));
+        }
+        for entry in self.study.dir.entries()? {
+            if entry?.file_name() != "approval.toml" {
+                return Err(io::Error::other("fresh_study_required"));
+            }
+        }
+        self.check()
+    }
+
+    pub fn preflight(&self) -> io::Result<Value> {
+        self.unused()?;
+        let p = &self.policy;
+        Ok(
+            json!({"pins_valid":true,"consumed":false,"approval":self.hash,
+            "policy":p.policy,"model":p.model,"effort":p.effort,"cli_version":p.cli_version,
+            "max_requests":p.max_requests,"mixed":p.synthetic_mixed,"reviewer":p.reviewer,
+            "authorized_until":p.authorized_until,"delete_by":p.delete_by}),
+        )
+    }
+
     pub fn begin(&self) -> io::Result<Location> {
-        self.check()?;
+        self.unused()?;
         let study = &self.study;
         let used = format!("m7-v1 {}", self.hash);
         if !files::create_new(&study.dir, "consumed".as_ref(), used.as_bytes())? {
@@ -176,6 +201,21 @@ impl Approval {
             || socket(&p.provider_socket)? != self.socket_id
         {
             return Err(io::Error::other("approval_changed"));
+        }
+        Ok(())
+    }
+
+    pub fn check_run(&self, root: &Location) -> io::Result<()> {
+        self.check()?;
+        let actual = private(&self.policy.study.join("run"))?
+            .dir
+            .dir_metadata()?;
+        let expected = root.dir.dir_metadata()?;
+        if (actual.dev(), actual.ino()) != (expected.dev(), expected.ino())
+            || files::read(&self.study.dir, "consumed".as_ref(), 128)?
+                != format!("m7-v1 {}", self.hash)
+        {
+            return Err(io::Error::other("study_changed"));
         }
         Ok(())
     }

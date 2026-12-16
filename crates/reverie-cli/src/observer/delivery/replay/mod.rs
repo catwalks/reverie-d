@@ -39,6 +39,14 @@ pub(crate) enum Replay {
     /// Print build, policy and fixture identifiers without opening a study.
     #[cfg(target_os = "linux")]
     Describe,
+    /// Validate the study, consent and executable pins without launching or connecting.
+    #[cfg(target_os = "linux")]
+    Verify {
+        #[arg(long)]
+        study: std::path::PathBuf,
+        #[arg(long)]
+        approval: String,
+    },
     /// Start one paid, separately approved Codex study. Requires a pinned owner document.
     #[cfg(target_os = "linux")]
     Supervise {
@@ -113,6 +121,10 @@ impl Replay {
             Self::Dispose { .. } => Err(io::Error::other("confirm_stop_first")),
             #[cfg(target_os = "linux")]
             Self::Describe => approval::describe(),
+            #[cfg(target_os = "linux")]
+            Self::Verify { study, approval } => {
+                approval::Approval::load(&study, approval)?.preflight()
+            }
             #[cfg(target_os = "linux")]
             Self::Supervise { study, approval } => supervised::live(&study, approval),
             #[cfg(target_os = "linux")]
@@ -223,10 +235,15 @@ impl Run {
         let arrivals = self.timeline.expose(offset);
         let frame = self.ledger.state.frame();
         let cycle = self.evaluate(clock, &frame)?;
-        let offer = self.ledger.offer(&cycle, &self.book.scope);
         let repeated = self.book.lexicon.issue_shadow(&cycle, &frame).is_some();
         let blocked = blocked.or(self.ledger.blocked()?);
         let enabled = blocked.is_none();
+        let offer = if enabled {
+            self.ledger.offer(&cycle, &self.book.scope)
+        } else {
+            self.ledger.state.cancel();
+            None
+        };
         self.report
             .scan(&cycle, offer, arrivals, &frame, repeated, blocked)?;
         self.ledger.checkpoint()?;
