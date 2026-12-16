@@ -1,5 +1,5 @@
-//! Observation-only replay. The caller supplies a complete authorized scan,
-//! a database-local salt, and clock readings. No delivery path is reachable here.
+//! Replay a complete authorized scan under supplied clocks. Evaluation can use
+//! a coordinator frame but never acquires a writer or changes its budget.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -155,7 +155,7 @@ impl Origin {
     };
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct History {
     pub clock: Option<Clock>,
     pub serial: u64,
@@ -252,8 +252,17 @@ impl Trace {
     }
 }
 
+// The display mode can be changed by adapters. Never use it as permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Delivery {
+    Memory,
+    SyntheticMixed,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Cycle {
+    #[serde(skip)]
+    pub(super) delivery: Option<Delivery>,
     pub mode: &'static str,
     pub model: Model,
     pub threshold: f64,
@@ -331,8 +340,27 @@ impl History {
         if frame.is_some() && (scan.feeds.is_some() || scan.somatic.is_some()) {
             return Err(Error::InvalidLimits);
         }
-        self.project(lexicon, &scan, clock, elapsed, None)?
-            .finish(lexicon, self, frame)
+        self.project(lexicon, &scan, clock, elapsed, None)?.finish(
+            lexicon,
+            self,
+            frame.map(|f| (f, Delivery::Memory)),
+        )
+    }
+
+    /// Only for an explicitly opted-in synthetic experiment. Ordinary scans,
+    /// stored snapshots and paired observation cannot select this path.
+    pub fn synthetic_mixed(
+        &mut self,
+        lexicon: &Lexicon,
+        scan: Scan<'_>,
+        clock: Clock,
+        frame: &Frame,
+    ) -> Result<Cycle, Error> {
+        if scan.feeds.is_none() || scan.somatic.is_some() {
+            return Err(Error::InvalidLimits);
+        }
+        self.project(lexicon, &scan, clock, Some(clock.elapsed_s), None)?
+            .finish(lexicon, self, Some((frame, Delivery::SyntheticMixed)))
     }
 
     // Assign origins and suppress known copies once, before the experiment
@@ -534,7 +562,7 @@ impl Projected<'_> {
         self,
         lexicon: &Lexicon,
         history: &mut History,
-        frame: Option<&Frame>,
+        delivery: Option<(&Frame, Delivery)>,
     ) -> Result<Cycle, Error> {
         let Self {
             mut traces,
@@ -564,7 +592,7 @@ impl Projected<'_> {
             history.samples.drain(..history.samples.len() - retained);
         }
         history.clock = Some(clock);
-        lexicon.replay(traces, clock, blocks, caps, (counts, activity), frame)
+        lexicon.rebuild(traces, clock, blocks, caps, (counts, activity), delivery)
     }
 }
 
@@ -579,18 +607,41 @@ impl Lexicon {
     /// A status reader can reproduce the committed decision without reading notes.
     pub fn replay(
         &self,
+        traces: Vec<Trace>,
+        clock: Clock,
+        blocks: Blocks,
+        caps: Caps<'_>,
+        counts: (Counts, Activity),
+        frame: Option<&Frame>,
+    ) -> Result<Cycle, Error> {
+        self.rebuild(
+            traces,
+            clock,
+            blocks,
+            caps,
+            counts,
+            frame.map(|f| (f, Delivery::Memory)),
+        )
+    }
+
+    fn rebuild(
+        &self,
         mut traces: Vec<Trace>,
         clock: Clock,
         blocks: Blocks,
         caps: Caps<'_>,
         (mut counts, activity): (Counts, Activity),
-        frame: Option<&Frame>,
+        delivery: Option<(&Frame, Delivery)>,
     ) -> Result<Cycle, Error> {
+        let frame = delivery.map(|(f, _)| f);
+        let mode = delivery.map(|(_, mode)| mode);
         counts.inactive_edges = 0;
         let mut gate = self.gate(blocks, &mut counts)?;
         gate.policy.grace_until = clock.grace_until;
-        // Optional sources may share a snapshot, never a writer frame.
-        if frame.is_some() && (caps.external.is_some() || caps.somatic.is_some()) {
+        if frame.is_some()
+            && (caps.somatic.is_some()
+                || caps.external.is_some() != (mode == Some(Delivery::SyntheticMixed)))
+        {
             return Err(Error::InvalidHistory);
         }
         if let Some(policy) = caps.somatic
@@ -610,7 +661,7 @@ impl Lexicon {
                 let cap = match trace.channel {
                     Channel::Memory => caps.memory,
                     Channel::Somatic => caps.somatic.ok_or(Error::InvalidHistory)?.signal_cap,
-                    Channel::External if frame.is_none() => {
+                    Channel::External if mode != Some(Delivery::Memory) => {
                         caps.external.ok_or(Error::InvalidHistory)?
                     }
                     _ => return Err(Error::InvalidHistory),
@@ -696,10 +747,11 @@ impl Lexicon {
             t.selected = used;
         }
         Ok(Cycle {
-            mode: if frame.is_some() {
-                "fake_writers"
-            } else {
-                "observation_only"
+            delivery: mode,
+            mode: match mode {
+                None => "observation_only",
+                Some(Delivery::Memory) => "fake_writers",
+                Some(Delivery::SyntheticMixed) => "synthetic_mixed",
             },
             model: Model::Decay,
             threshold,

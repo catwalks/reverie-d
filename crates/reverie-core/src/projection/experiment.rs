@@ -30,6 +30,10 @@ pub struct Finding {
     pub emergency: bool,
     pub score: Option<f64>,
     pub pruned: usize,
+    // Only for aggregating a replay as it runs. Do not expand the private
+    // observer database or change the serialized paired report.
+    #[serde(skip)]
+    pub rejections: BTreeMap<Reason, usize>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -179,6 +183,7 @@ impl Series {
                     emergency: c.summary.proposed_emergency,
                     score: c.summary.proposed_score,
                     pruned: c.summary.activity.pruned,
+                    rejections: c.summary.rejection_reasons.clone(),
                 },
             );
         };
