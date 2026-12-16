@@ -549,3 +549,71 @@ fn a_failed_transaction_cannot_leak_into_a_stop_checkpoint() {
     assert_eq!(state.model.threshold, 0.7);
     assert_eq!(state.available(), Err(Denial::Uncertain));
 }
+
+#[test]
+fn a_new_article_after_memory_expires_still_needs_independent_memory() {
+    let mut run = fixture();
+    let note = "- [ ] interrupted draft";
+    assert!(Target::winner(&run.tick(60, note)).is_none());
+    run.timeline
+        .feeds
+        .items
+        .push(feed("first", "position marker", 120));
+    run.deliver(120, note, Completion::Reflect);
+    run.timeline.feeds.items = vec![
+        feed("second", "another position marker", DAY + 60),
+        feed("third", "another restart cue", DAY + 60),
+    ];
+    let cycle = run.tick(DAY + 60, note);
+    assert!(
+        cycle
+            .evidence
+            .iter()
+            .all(|t| t.channel == Channel::External)
+    );
+    assert!(
+        cycle
+            .candidates
+            .iter()
+            .any(|c| c.score > cycle.threshold && c.reason == Reason::ExternalOnly)
+    );
+    assert!(Target::winner(&cycle).is_none());
+    assert_eq!(run.ledger.state.model.spent, 0);
+    let changed = "- [ ] a different interrupted draft";
+    run.deliver(DAY + 60, changed, Completion::ReachOut);
+    assert_eq!(run.ledger.state.model.spent, 1);
+    let outbox: u64 = run
+        .ledger
+        .db
+        .query_row(
+            "SELECT count(*) FROM delivery_events WHERE outbox=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(outbox, 0);
+    run.ledger.verify_close().unwrap();
+}
+
+#[test]
+fn a_silent_setup_and_a_blocked_proposal_never_publish_a_claimable_offer() {
+    let mut run = Run::scripted(true, false).unwrap();
+    let fixed = std::mem::replace(&mut run.book, Book::new(Documents::new()).unwrap());
+    for offset in [0, 60, 120, 180, 240, 300] {
+        let quiet = run.poll(offset, None).unwrap();
+        assert!(quiet.offer.is_none());
+        assert!(Target::winner(&quiet.cycle).is_none());
+    }
+    run.book = fixed;
+    let blocked = run.poll(360, Some("request_cap")).unwrap();
+    assert!(Target::winner(&blocked.cycle).is_some());
+    assert!(blocked.offer.is_none());
+    assert!(run.claim(&blocked).unwrap().is_none());
+    run.ledger.verify_close().unwrap();
+    assert_eq!(run.ledger.state.model.spent, 0);
+    let report = run.report.finish();
+    assert_eq!(report["blocked_proposals"], 1);
+    assert_eq!(report["observation_only"][0]["from"], 360);
+    assert_eq!(report["grants"], 0);
+    assert_eq!(report["accepted_feedback"], 0);
+}

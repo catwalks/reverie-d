@@ -94,6 +94,10 @@ impl Study {
     }
 
     fn with_program(script: &str) -> Self {
+        Self::with_limit(script, 2)
+    }
+
+    fn with_limit(script: &str, limit: u64) -> Self {
         let base = tempfile::tempdir().unwrap();
         let path = base.path().join("study");
         fs::create_dir(&path).unwrap();
@@ -124,7 +128,7 @@ impl Study {
             "fixture_sha256":info["fixture_sha256"],"model":"offline-model","effort":"medium",
             "cli_version":"stand-in","authorize_codex":true,"authorize_workspace_writes":true,
             "retain_private_timeline":true,"reviewer":"operator","synthetic_mixed":true,
-            "max_requests":2,"authorized_from":now-60,"authorized_until":now+7200,"delete_by":now+86400
+            "max_requests":limit,"authorized_from":now-60,"authorized_until":now+7200,"delete_by":now+86400
         })).unwrap();
         fs::write(path.join("approval.toml"), &text).unwrap();
         Self {
@@ -165,6 +169,10 @@ impl Study {
     }
 
     fn serve(&self, count: usize) -> thread::JoinHandle<()> {
+        self.serve_for(count, Duration::from_secs(20))
+    }
+
+    fn serve_for(&self, count: usize, deadline: Duration) -> thread::JoinHandle<()> {
         let fake = self.listener.try_clone().unwrap();
         thread::spawn(move || {
             let start = Instant::now();
@@ -173,10 +181,7 @@ impl Study {
                     if let Ok(peer) = fake.accept() {
                         break peer;
                     }
-                    assert!(
-                        start.elapsed() < Duration::from_secs(20),
-                        "no offline request"
-                    );
+                    assert!(start.elapsed() < deadline, "no offline request");
                     thread::sleep(Duration::from_millis(10));
                 };
                 stream
@@ -542,4 +547,110 @@ printf '%s\n' '{"outcome":"explore","seconds":0}' > "$output"
     assert_eq!(report["settings"]["requests"], 2);
     assert_eq!(s.inspect()["uncertain"], false);
     s.dispose();
+}
+
+#[test]
+#[ignore = "one real hour, isolated script and local socket only"]
+fn full_hour_sealed_study_with_offline_peer() {
+    const SCRIPT: &str = include_str!("../src/observer/delivery/replay/standin.sh");
+    let study = Study::with_limit(SCRIPT, 8);
+    let pins = success(study.command("verify").output().unwrap());
+    assert_eq!(pins["max_requests"], 8);
+    let gateway = study.serve_for(6, Duration::from_secs(3600));
+    let mut child = study.command("supervise").spawn().unwrap();
+    // Review only the known synthetic revisions, even if the script changes.
+    for (generation, expected) in [
+        (
+            1,
+            json!({
+                "draft":"95251badb773000a9db27e1ce23f9690fee700dec42ec0476cfaeac1da53f7d4",
+                "gap":"0d713f443753650d25fb050356564ab809d88893f816b4f53bd7994b28b5f249",
+                "marker":"7f1df8ae9dcc9a9f926010f2f61876847b70a663ce4c29893c26bbb1f0872617",
+                "review":"ef30e34f74df68ed498e5cf37b4b0f5a9607edaef0bb9e8b1e6a76ca149d7bc6"
+            }),
+        ),
+        (
+            2,
+            json!({"follow":"ed5ea89b517737609abf7412ff40a402707dee2f08df84a8d0cb8df79297b96a"}),
+        ),
+    ] {
+        let request = study.file(&format!("request-{generation}.json"));
+        wait_for(&mut child, &request);
+        let actual: Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
+        if actual != expected {
+            fs::write(study.file("STOP"), "").unwrap();
+            child.wait().unwrap();
+            panic!("unexpected script revision");
+        }
+        fs::write(
+            study.file("response"),
+            serde_json::to_vec(&expected).unwrap(),
+        )
+        .unwrap();
+        fs::rename(
+            study.file("response"),
+            study.file(&format!("review-{generation}.json")),
+        )
+        .unwrap();
+    }
+    let public = success(child.wait_with_output().unwrap());
+    gateway.join().unwrap();
+    assert_eq!(
+        public,
+        json!({"status":"complete","grants":5,"launches":6,"writer_active":false,"scheduled_work":false})
+    );
+    let private = fs::read_to_string(study.file("report.json")).unwrap();
+    for forbidden in [
+        "proof_hash",
+        "lease_id",
+        "example.invalid",
+        "CANARY",
+        "Orchestra waits",
+        "w09",
+    ] {
+        assert!(!private.contains(forbidden));
+    }
+    let report: Value = serde_json::from_str(&private).unwrap();
+    let settings = &report["settings"];
+    let time = settings["elapsed_ms"].as_u64().unwrap();
+    assert!((3588000..3600000).contains(&time));
+    assert_eq!(settings["requests"], 6);
+    let decisions = &report["decisions"];
+    assert_eq!(decisions["scheduled_scans"], 10080);
+    assert_eq!(decisions["virtual_seconds"], 604800);
+    assert_eq!(decisions["accepted_feedback"], 5);
+    assert_eq!(decisions["blocked_proposals"], 1);
+    assert_eq!(report["later_scan_after_feedback"], true);
+    assert_eq!(report["post_setup_edit_changed_winner"], true);
+    assert_eq!(report["sessions"][2]["notes"]["closed_tasks"], 1);
+    let last = decisions["observation_only"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    assert_eq!(last["reason"], "time_reserve");
+    assert_eq!(last["until_exclusive"], 604800);
+    eprintln!(
+        "sealed offline study: {time} ms elapsed, {} ms paused, cutoff {}, {} requests",
+        settings["paused_ms"], last["from"], settings["requests"]
+    );
+    let state = study.inspect();
+    assert_eq!(state["uncertain"], false);
+    assert_eq!(state["debits"], 5);
+    assert_eq!(state["receipts"], 6);
+    assert_eq!(state["reserved"], 6);
+    assert_eq!(state["processes_started"], 6);
+    {
+        let db = rusqlite::Connection::open_with_flags(
+            study.file("state.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let (polls,unique,starts,settled):(u64,u64,u64,u64)=db.query_row(
+            "SELECT count(json_extract(data,'$.poll')), count(distinct json_extract(data,'$.poll')),
+                    count(json_extract(data,'$.process_start')),count(json_extract(data,'$.settled'))
+             FROM timeline",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
+        assert_eq!((polls, unique, starts, settled), (10080, 10080, 6, 5));
+    }
+    study.dispose();
 }
