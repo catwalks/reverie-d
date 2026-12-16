@@ -16,6 +16,7 @@ pub(super) const WEEK: u64 = 7 * DAY;
 pub(super) const STEP: u64 = 60;
 pub(super) const SCANS: u64 = WEEK / STEP;
 pub(super) const DAILY: usize = 2;
+pub(super) const FRAGMENTS: usize = 2048;
 
 macro_rules! material {
     ($name:literal) => {
@@ -194,7 +195,7 @@ pub(super) fn scan<'a>(
         somatic: None,
         limits: Limits::default(),
         signal_cap: 0.8,
-        max_fragments: 2048,
+        max_fragments: FRAGMENTS,
         blocks: Blocks {
             daily_limit: Some(DAILY),
             ..Blocks::default()

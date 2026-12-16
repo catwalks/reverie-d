@@ -228,7 +228,8 @@ impl Supervisor {
     fn play(&mut self, run: &mut Run) -> io::Result<()> {
         self.paused_since = Some(Instant::now());
         self.release(run)?;
-        self.review.verify(&self.root, &run.book)?;
+        self.review
+            .verify(&self.root, &run.book, &run.timeline.released)?;
         if self.blocked()?.is_some() {
             return Err(io::Error::other("initialization_window_closed"));
         }
@@ -267,14 +268,17 @@ impl Supervisor {
                 "dispatch_enabled":poll.enabled,"issue_shadow":poll.repeated}),
             )?;
             self.review.compare(run, &prior, &poll)?;
-            if poll.offer.is_some() && poll.enabled {
+            if let Some(offer) = poll.offer.filter(|_| poll.enabled) {
                 self.paused_since = Some(Instant::now());
                 self.release(run)?;
-                self.review.verify(&self.root, &run.book)?;
+                self.review
+                    .verify(&self.root, &run.book, &run.timeline.released)?;
                 self.control()?;
                 if self.blocked()?.is_none()
                     && let Some(mut grant) = run.claim(&poll)?
                 {
+                    self.review
+                        .link_grant(offer.offer_id, grant.proof.generation);
                     self.log(run, json!({"grant":grant.row}))?;
                     if self.approval.is_some() {
                         // The reviewer can evaluate the input before seeing
@@ -388,7 +392,8 @@ impl Supervisor {
         };
         let renewed = Invocation::now()?;
         renew(run)?;
-        self.review.verify(&self.root, &run.book)?;
+        self.review
+            .verify(&self.root, &run.book, &run.timeline.released)?;
         self.control()?;
         if self.blocked()?.is_some() {
             return Ok((Completion::NoFeedback, "dispatch_window_closed"));

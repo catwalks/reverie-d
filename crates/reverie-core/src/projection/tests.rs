@@ -776,3 +776,32 @@ mod history_tests {
         assert!(f.history.origins.is_empty());
     }
 }
+
+#[test]
+fn authored_changes_count_questions_task_closure_and_relationship_edits() {
+    let before = ["- [ ] Earlier work\n- [ ] Removed\n\nWhy?\n".to_owned()];
+    let after =
+        ["- [x] Earlier **work**\n- [ ] New work\n\nWhy?\n\nWhat next?\n\nWhat next?".to_owned()];
+    assert_eq!(
+        note_changes(&before, &after, 32).unwrap(),
+        NoteChanges {
+            new_questions: 1,
+            new_open_tasks: 1,
+            closed_tasks: 1
+        }
+    );
+    let ambiguous = ["- [x] Earlier work\n- [ ] Earlier work".to_owned()];
+    assert_eq!(
+        note_changes(&before, &ambiguous, 32).unwrap().closed_tasks,
+        0
+    );
+    assert_eq!(note_changes(&before, &after, 1), Err(Error::FragmentLimit));
+    let mut changed = Lexicon::default();
+    add(
+        &mut changed,
+        "loops/backup",
+        "kind: open_loop\nconflicts: [jobs/resume]",
+    );
+    assert_eq!(pair().relation_changes(&changed), (1, 1));
+    assert_eq!(pair().relation_changes(&pair()), (0, 0));
+}

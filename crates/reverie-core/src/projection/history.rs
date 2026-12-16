@@ -318,6 +318,24 @@ impl Lexicon {
 }
 
 impl History {
+    /// Map a subset of a completed scan back to existing memory identities.
+    /// Never allocate identities or expose text, source keys or fingerprints.
+    pub fn memory_ids(
+        &self,
+        notes: &[String],
+        salt: &Fingerprint,
+        limit: usize,
+    ) -> Result<BTreeSet<u64>, Error> {
+        let fragments = markdown::extract(notes, limit, &mut Counts::default())?;
+        Ok(fragments
+            .keys()
+            .filter_map(|key| {
+                let origin = self.origins.get(&fingerprint(salt, key))?;
+                (origin.present && origin.sampled && origin.id != 0).then_some(origin.id)
+            })
+            .collect())
+    }
+
     /// Called on scratch state. Commit the entire result or discard the change.
     pub fn observe(
         &mut self,

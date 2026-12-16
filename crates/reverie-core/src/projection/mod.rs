@@ -19,6 +19,7 @@ use crate::{Candidate, Channel, Model, Reason};
 
 pub use card::Kind as CardKind;
 pub use card::{Lexicon, revision, valid_id};
+pub use markdown::{NoteChanges, note_changes};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -65,6 +65,34 @@ pub fn revision(markdown: &str) -> String {
 }
 
 impl Lexicon {
+    /// Only counts of changed declarations. A declaration targeting a
+    /// missing card is still inactive at evaluation.
+    pub fn relation_changes(&self, next: &Self) -> (usize, usize) {
+        fn edges(book: &Lexicon) -> BTreeSet<(&str, bool, &str)> {
+            book.cards
+                .iter()
+                .flat_map(|(id, c)| {
+                    let related = c
+                        .header
+                        .related
+                        .iter()
+                        .map(move |t| (id.as_str(), false, t.as_str()));
+                    let conflicts = c
+                        .header
+                        .conflicts
+                        .iter()
+                        .map(move |t| (id.as_str(), true, t.as_str()));
+                    related.chain(conflicts)
+                })
+                .collect()
+        }
+        let (prior, current) = (edges(self), edges(next));
+        (
+            current.difference(&prior).count(),
+            prior.difference(&current).count(),
+        )
+    }
+
     pub fn approve(&mut self, id: &str, pin: &str, markdown: &str) -> Result<(), Error> {
         if !valid_id(id) || self.cards.contains_key(id) || pin != revision(markdown) {
             return Err(Error::InvalidRevision);
