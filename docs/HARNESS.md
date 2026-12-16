@@ -41,6 +41,8 @@ Once delivery is enabled, [`reverie shadow --issue`](RECURRENCE.md#issue-shadow)
 
 ## Opt in to one workspace
 
+The [M7 experiment](REPLAY.md) has its own isolated supervisor and approval. Its stand-in and study commands ignore this home and the installed CLI login.
+
 Continue in the same shell. The installed Codex executable must be trusted, and the account running it must already have its own Codex login. The following example assumes ordinary absolute POSIX paths without TOML metacharacters.
 
 ```sh

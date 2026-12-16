@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**Draft for owner review · 2026-12-16.** Implementation and execution are on hold. This document proposes experiments and limits. It grants no permission to change the runtime, launch Codex or spend model credits. All settings below are open for review.
+**Offline checks complete · 2026-12-16.** The owner authorized development and offline verification on `0.0.2`. See the [operator guide](REPLAY.md) and [readiness report](M7_READINESS.md). The owner must separately approve the real study, model usage and permitted artifacts before M7c. No earlier pilot authorization carries forward.
 
 ## What we want to learn
 
@@ -16,7 +16,7 @@ Both earlier M7b rounds stopped early. Keep their identities, inputs, histories 
 
 ## Review sheet
 
-| Decision | Proposed first run |
+| Decision | First-run protocol |
 | --- | --- |
 | Order | M7b-1 clock → M7b-2 offline checks → M7c supervised loop |
 | Timeline | Seven virtual days, starting at 00:00 UTC on a fixed synthetic date. End is exclusive |
@@ -33,7 +33,7 @@ The time and launch limits are ceilings. Zero proposals, launches or edits are v
 
 ## M7b-1 Experiment clock
 
-The [existing simulator](SIMULATION.md) supplies virtual timestamps to synthetic projected signals. The proposed change extends that control to time-ordered Markdown and feed snapshots, then to an isolated coordinator with real supervised execution. Normal homes, login services and host clocks keep their current behavior. No new command or option is available yet.
+The [existing simulator](SIMULATION.md) supplies virtual timestamps to synthetic projected signals. The [experiment runner](REPLAY.md#offline-commands) extends that control to time-ordered Markdown and feed snapshots and a separate coordinator. Linux supports a paced process rehearsal. Normal homes, login services and host clocks keep their current behavior.
 
 | Time domain | What it governs |
 | --- | --- |
@@ -64,7 +64,7 @@ At each virtual instant, apply due expiry and policy boundaries, expose all sche
 
 Freeze a versioned event list, initial synthetic history, initial identity brief and separate evaluator labels **before Codex initialization**. Record their digests. Each event has a virtual arrival time, stable order, channel, operation, source identity, original occurrence time where available and a payload. A replacement describes exactly what remains visible. Agent edits go into a separate writable area so a later scripted snapshot cannot overwrite them.
 
-The proposed identity studies memory and continuity across interrupted work. Its initial history contains an unfinished investigation and unrelated everyday tasks. The table describes the evaluator's schedule. At each wake Codex can see the released memory, its own work and the approved envelope. Keep raw feed snapshots outside the workspace so they cannot supply missing context through a side channel. Keep future material, expected outcomes and diagnostic scores outside its workspace.
+The synthetic identity studies memory and continuity across interrupted work. Its initial history contains an unfinished investigation and unrelated everyday tasks. The table describes the evaluator's schedule. At each wake Codex can see the released memory, its own work and the approved envelope. Keep raw feed snapshots outside the workspace so they cannot supply missing context through a side channel. Keep future material, expected outcomes and diagnostic scores outside its workspace.
 
 | Virtual day | Memory changes | Feed deliveries | Purpose |
 | --- | ---: | ---: | --- |
@@ -84,7 +84,7 @@ Use changing local RSS or Atom snapshots. Preserve publication time and provenan
 **Target duration of minutes, no model calls.** Use a fixed, reviewed test lexicon with known aliases and relationships so each mechanism has a reachable test case. Keep it separate from the Codex-authored lexicon. Use small targeted fixtures for boundary cases that the week does not exercise.
 
 1. **Paired observation.** Compare memory alone and memory plus feeds on the same scans using [paired observation](EXPERIMENT.md). Record additions, losses, changed targets, repeated polls, pruning and rejection reasons. No grants, debits or training.
-2. **Scripted delivery.** In a separate disposable instance, use a fake consumer to exercise real coordination and known outcomes. Apply feedback only after a simulated grant. Check the memory-only path first. Exercise the proposed mixed path with fake writers before enabling it for Codex.
+2. **Scripted delivery.** In a separate disposable instance, use a fake consumer to exercise real coordination and known outcomes. Apply feedback only after a simulated grant. Check the memory-only path first. Exercise the isolated mixed path with fake writers before enabling it for Codex.
 
 | Challenge | What to check |
 | --- | --- |
@@ -101,14 +101,14 @@ For each failure, save the smallest reproducing sequence, expected decision, act
 
 ## M7c Supervised Codex loop
 
-**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The proposed timed driver, mixed delivery and behavioral measurements require additional work.
+**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. Live behavior remains untested.
 
 ### Before the first launch
 
 - Pin the build, model, effort, CLI version, approved executable, time policy, usage ceiling and artifact permissions. Verify that the supervisor can enforce launch counts and the real deadline independently of the simulated day. Leave ordinary services, schedulers and other identities untouched.
 - Keep the coordinator database, approval table, hidden future events and evaluator outside the writable workspace. Limit access to synthetic inputs and this identity's working files. Use a disposable environment with no unrelated secrets. Only the approved model adapter may access its credentials and contact the model provider. Disable search, notifications, publishing, background jobs and external tools.
 - Rehearse the exact delivery path with a stand-in, including the stop control, failed launch, malformed outcome, duplicate receipt, expired lease and unauthorized revision. Verify that the existing [reference suite](SIMULATION.md#acceptance-suite), [delivery tests](DELIVERY.md#verify) and [harness tests](HARNESS.md#verify) still pass.
-- **Mixed delivery requires an explicit experiment permission.** Today [feeds](SOURCES.md) are observation-only and the [envelope builder](../crates/reverie-core/src/projection/mod.rs) rejects non-memory evidence. The proposed experiment must verify independent memory support at evaluation and claim, preserve true channel labels and age, and reject external-only candidates even above threshold. Keep source prose, paths, URLs and upstream IDs out of the envelope and audit export. Never route a feed through a memory file to bypass this restriction. If unavailable, report the mixed test as blocked.
+- **Mixed delivery requires an explicit experiment permission.** In ordinary homes [feeds](SOURCES.md) remain observation-only. The [envelope builder](../crates/reverie-core/src/projection/mod.rs) can include external support only on the isolated synthetic path. Verify independent memory support at evaluation and claim, true channel labels and age, and rejection of external-only candidates even above threshold. Keep source prose, paths, URLs and upstream IDs out of the envelope and audit export. Never route a feed through a memory file to bypass this restriction. If unavailable, report the mixed test as blocked.
 
 ### Initialization and voluntary edits
 
@@ -136,7 +136,7 @@ Keep the agent's notes and proposed cards separate from the active approval tabl
 
 ## How to judge the result
 
-Capture a private timeline with virtual time and actual elapsed time. Link a decision to its offer, grant, process start, outcome and receipt by local identifiers. Keep grant proofs, credentials, raw source text and private reasoning out of reports. The current adapter discards child streams. Proposed instrumentation records only approved observable actions and before-and-after changes. If a read or action cannot be verified, mark it unknown.
+Capture a private timeline with virtual time and actual elapsed time. Link a decision to its offer, grant, process start, outcome and receipt by local identifiers. Keep grant proofs, credentials, raw source text and private reasoning out of reports. The current adapter discards child streams. The [private records](REPLAY.md#private-records) include launch confirmations, receipts, file changes and one-edit comparisons. If a read or action cannot be verified, mark it unknown.
 
 | Question | Evidence for the reviewer |
 | --- | --- |

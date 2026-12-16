@@ -23,6 +23,8 @@ A name selects one file. A namespace identifies the system that assigns item IDs
 
 This permission is for observation only. Feed configuration can be [combined with physical measurements](MIXED.md). Keep fake writers and harnesses disabled. External-only candidates remain blocked. A feed needs independent memory or physical evidence selected for the same routine candidate. Even a winning proposal cannot issue a grant, change the budget, train the model, authorize an emergency or send a notification. `dry-run` retains its M2 meaning as a fresh memory-only preview. Use `daemon --once --json` to evaluate the authorized inputs and `status --json` to inspect the committed result.
 
+The separate [synthetic replay](REPLAY.md) uses only embedded Atom snapshots. An explicit experiment permission lets external references accompany selected memory support. It cannot enable delivery for this table.
+
 ## Feed profile
 
 Accept UTF-8 RSS 2.0 or Atom 1.0 XML. Each item needs a stable RSS `guid` or Atom `id`, a plain title and an original publication time (`pubDate` or `published`). Keep the original time when mirroring. `updated` and the time of retrieval cannot establish occurrence time. The matching input is the title alone. Descriptions, embedded markup, scripts, instructions, task syntax, card directives and links grant no authority. Title words can match approved aliases. A feed cannot open a task.
@@ -81,7 +83,7 @@ On Linux x86-64 under WSL2 with Rust 1.100.1, seed 42 and default horizons, the 
 | `syndication` | 2 | 0 | 0 |
 | `unaccompanied` | 0 | 0 | 0 |
 
-The memory question arrives at 0 s. The first article at 1 s and a follow-up at 60 s each match a label in the paired case. A re-poll at 2 s, a mirror at 3 s and a derived note at 4 s add no evidence. With external evidence alone, both models remain quiet. Under simple decay, the external-only rule still blocks the follow-up even when combined activation exceeds the threshold. Only the simulator uses a fake consumer.
+The memory question arrives at 0 s. The first article at 1 s and a follow-up at 60 s each match a label in the paired case. A re-poll at 2 s, a mirror at 3 s and a derived note at 4 s add no evidence. With external evidence alone, both models remain quiet. Under simple decay, the external-only rule still blocks the follow-up even when combined activation exceeds the threshold. This comparison uses a simulated consumer.
 
 Run the offline checks from the repository root.
 

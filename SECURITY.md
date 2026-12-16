@@ -26,6 +26,12 @@ A new home reads **no notes or feeds**, samples no RAM and enables no delivery o
 
 Feed and RAM observation, paired experiments and managed recovery cannot be combined with delivery in this preview. The [policy reader](crates/reverie-cli/src/home.rs) rejects incompatible modes.
 
+### Synthetic studies on the development branch
+
+[Replay](docs/REPLAY.md) has no ordinary home, service registration or launch retries. `check` uses internal consumers. `rehearse` uses only the embedded Linux stand-in. Both work offline. Only a separate `supervise` invocation with a pinned owner agreement can use a model provider. It can disclose synthetic workspace content and approved cards and incur charges. Synthetic feed support requires a separate opt-in and selected memory evidence.
+
+Keep the study directory and authenticated provider adapter private. The approval hash detects a changed agreement. It does not authenticate the person invoking the command. The supervisor trusts the host account, the reviewer and the pinned executable. The agreement pins the local socket path. Approve the adapter program and upstream hostname separately, including when using the [optional foreground gateway](docs/REPLAY.md#optional-foreground-gateway). A request count cannot bound tokens or currency. Review the [provider boundary](docs/REPLAY.md#provider-boundary), verify limits and agree to [disposal](docs/REPLAY.md#stop-and-closeout) before any live run. Never publish a study database or workspace.
+
 ## Trust and data boundaries
 
 - **Protect the account.** A process with the owner's file permissions can change policy, approval pins or executables. A hash detects a changed card only while the approval list stays trusted. Use separate OS accounts or an independently protected workspace if a program must be prevented from changing these files.

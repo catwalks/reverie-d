@@ -4,6 +4,8 @@
 
 **M4 is opt-in.** The daemon coordinates cooperating clients of one local identity. The fake clients simulate work, renew their leases and report outcomes. The fake commands never start a harness or send a message. The [supervised Codex integration](HARNESS.md) uses the same coordinator with a separate, mutually exclusive owner configuration. Use a disposable home. The default daemon still runs in observation-only mode.
 
+The [M7 runner](REPLAY.md) uses the same claim and receipt transactions in an isolated ledger. Use `reverie replay inspect` and `reverie replay reconcile` for a stopped study.
+
 ## Try a grant and a retry
 
 From the repository root in a POSIX shell, run the following in a fresh home. The short grace period in this example is for testing. The explicit link selects one approved basal card. The note itself stays private.

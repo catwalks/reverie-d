@@ -4,6 +4,8 @@
 
 The experiment asks which opportunities each configuration would propose to the same agent at the same time. A reviewer can judge both proposed and suppressed opportunities. **Participation is off by default.** The experiment cannot grant a wake, launch an agent, change the gate, spend budget or send a notification.
 
+[M7 replay](REPLAY.md#offline-commands) runs this comparison over a fixed synthetic week. It gives each scripted delivery run a separate coordinator and feedback history.
+
 ## Try it offline
 
 Use a POSIX shell, Python 3 and a disposable home. This example authorizes one synthetic note and no optional sources. It sets zero grace and samples every poll so the first question is immediately available.

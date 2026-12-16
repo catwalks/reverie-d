@@ -1,0 +1,166 @@
+# Replay the M7 synthetic week
+
+[Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [Command reference](CLI.md#replay-the-synthetic-week)
+
+**Development branch `0.0.2`.** The offline commands are approved. A real study requires a separate owner decision. Replay ignores `REVERIE_HOME`. It never registers a job, opens an old pilot, alters the system clock or fetches a feed.
+
+## Offline commands
+
+Build from the workspace root using stable Rust. Keep synthetic comparisons under ignored `target/`. The release profile avoids spending most of a paced run computing the scans.
+
+```sh
+cargo build --locked --release
+bin=target/release/reverie
+mkdir -p target/m7
+"$bin" replay check > target/m7/memory-check.json
+"$bin" replay check --mixed > target/m7/check.json
+"$bin" replay check --mixed > target/m7/repeat.json
+cmp target/m7/check.json target/m7/repeat.json
+"$bin" replay check --mixed --trace > target/m7/trace.json
+```
+
+`check` runs the [paired comparison](EXPERIMENT.md) first. Its memory-only and memory-plus-feed arms share the same polls. Neither can grant a wake or change the model. It then creates an independent SQLite ledger for a memory-only scripted consumer. Only `--mixed` permits a second scripted consumer with synthetic feeds, in another ledger. Without it the `mixed` field explains the block. No child process runs.
+
+The [fixed test lexicon](../crates/reverie-cli/fixtures/m7-v1/offline.json) supplies nine cards for this check. Scripted outcomes in grant order are `explore`, `reflect`, `dismiss`, `defer` for three days, `reach_out`, `dismiss` and `reflect`. Each grant receives a matching receipt retry. The ledger checks generation and spark identity on closure. A local `reach_out` outcome never sends anything.
+
+The JSON includes input hashes, paired changes, rejection counts, evaluator labels, decision digests, observation-only intervals, envelopes and receipts. A rejection count counts candidates. A proposal count counts polls. A grant consumes one wake. Repeated polls can refer to the same issue. `--trace` includes all scheduled rows for each enabled run. Timings go to stderr.
+
+### Linux stand-in
+
+```sh
+"$bin" replay describe > target/m7/build.json
+"$bin" replay rehearse --mixed > target/m7/immediate.json
+"$bin" replay rehearse --mixed --pace-seconds 180 > target/m7/short-paced.json
+cmp target/m7/immediate.json target/m7/short-paced.json
+"$bin" replay rehearse --mixed --pace-seconds 3600 --stop-file "$PWD/target/m7/STOP" > target/m7/paced.json
+```
+
+Use a fresh absent marker. Create the specified file from a second terminal to stop the run, including during a pause. An existing marker stops before initialization. The three-minute target is a timing check. The one-hour run reserves time for shutdown and can suppress a late grant, so compare its coverage, cutoff and earlier decisions separately. Omitting `--mixed` exercises memory-only delivery.
+
+`rehearse` can run only the [embedded peer](../crates/reverie-cli/src/observer/delivery/replay/standin.sh). It uses a fresh temporary directory, an empty home, real subprocesses and a self-contained loopback response. No provider socket, login or credentials participate. The peer drafts setup cards, handles the same spark input and schema as the adapter, and leaves a scripted follow-up. Only its exact scripted proposals receive automatic review. The supervisor removes the temporary tree on normal return or a handled error. A hard kill can leave a synthetic temporary directory. Verify the processes have stopped before removing that run's tree.
+
+This boundary was exercised on x86-64 Ubuntu under WSL2. It needs unprivileged user, mount, PID, IPC and network namespaces, private bind mounts, procfs, tmpfs, the Debian-style system library layout, `/usr/bin/python3` with its standard library, `unshare`, `setpriv`, `ip`, `mount`, `chroot`, a POSIX shell and ordinary system utilities. The stand-ins also use `curl` for loopback checks. Other hosts may restrict these facilities. A missing prerequisite stops launch. Use a clean system image without private materials or copies of the evaluator in its system tool and library directories. Do not weaken the isolation policy to make a run proceed.
+
+## Timeline and authority
+
+[Versioned events](../crates/reverie-cli/fixtures/m7-v1/events.tsv) start on 2030-01-07 at 00:00 UTC. Each tab-separated row identifies a virtual day and minute, source, slot, original item ID, publication lag in minutes and payload. Line order breaks ties. Each row replaces one whole document or one single-entry Atom snapshot. A negative publication lag models a future date. The initial [notebook](../crates/reverie-cli/fixtures/m7-v1/past.md) is separate from the 24 replacements. The 70 feed arrivals include duplicates. The [labels](../crates/reverie-cli/fixtures/m7-v1/labels.tsv) are evaluator-only. `describe` binds the event list, notebook, [brief](../crates/reverie-cli/fixtures/m7-v1/brief.md), [guide](../crates/reverie-cli/fixtures/m7-v1/guide.md), labels and fixed cards to a manifest digest.
+
+- **Virtual time** advances by 60 seconds from offset 0 through 604,740. The end at 604,800 is exclusive. The coordinator ages state, applies policy boundaries, exposes all due rows in order and scans once. It rechecks a claim at the same instant. Renewals and settlement add no scheduled polls. The baseline uses lexical matching, simple decay, a 30-second startup grace and 24-hour retention. An article retains its publication time. A repeated claim scan can legitimately show `fresh=false` on every reference.
+- **Real elapsed time** controls process supervision. Initialization, claims, execution, settlement and review freeze virtual time. Pacing uses absolute scan deadlines and redistributes the remaining duration after pauses. The one-hour ceiling includes setup and review. The pacing target ends 12 seconds early. Dispatch needs 180 seconds plus 10 seconds of shutdown margin. The supervisor checks for an operator stop during waits. The real lease lasts six seconds and is normally renewed every two. A separate watchdog fences a stopped supervisor. A gap of more than a second between elapsed and boot clocks stops the run.
+- **Real UTC** controls authorization and retirement. A backward clock correction cannot add time to an active authorization. A forward correction can shorten it. A virtual jump never extends either deadline.
+
+The coordinator commits a reservation and its grant together before dispatch. One initialization has no spark debit. There are at most seven spark attempts overall and two per virtual UTC day. Midnight resets only the daily counter. The launcher and a confirmed executable start are recorded separately. A failed launch keeps its slot and debit. A stopped failure or malformed outcome closes with `no_feedback` and ends the study. An uncertain writer remains fenced. There are no automatic retries or replacements.
+
+An offer requires a selected memory origin belonging to the winning candidate. The [synthetic path](../crates/reverie-core/src/projection/history.rs) and [envelope builder](../crates/reverie-core/src/projection/mod.rs) enforce the channel boundary. A known headline copy cannot become independent memory. There is no feed-only grant, sensor input, emergency permission or notification path. Normal [home permissions](CONFIGURATION.md) remain unchanged.
+
+## Before a real study
+
+**Stop here for owner approval.** A future study can send the workspace and approved wording to a model and incur charges. Agree on the exact build, inputs, CLI version and executable hash, supported model and effort, provider, request and spending limits, time window, reviewer, permitted artifacts and deletion deadline. Decide separately whether to permit mixed synthetic delivery. Keep both pilot identities and their cleanup agreements separate.
+
+Use a fresh absolute study directory, owned by the operator, mode `0700`, outside any repository. Initially it may contain only the reviewed `approval.toml`. Use a separate trusted executable and a private provider socket outside the study. Before preflight, start the approved adapter in a separate terminal. The [optional foreground gateway](#optional-foreground-gateway) can serve this socket. The following example is deliberately inactive. Zero timestamps, false permissions and placeholder hashes fail verification.
+
+```toml
+study = "/private/example/study"
+policy = "m7-v1"
+build_sha256 = "REPLACE_FROM_DESCRIBE"
+fixture_sha256 = "REPLACE_FROM_DESCRIBE"
+executable = "/private/example/bin/codex"
+executable_sha256 = "REPLACE_WITH_OWNER_VERIFIED_SHA256"
+cli_version = "OWNER_VERIFIED_VERSION"
+model = "OWNER_SELECTED_MODEL"
+effort = "medium"
+provider_socket = "/private/example/adapter/responses.sock"
+max_requests = 1
+authorized_from = 0
+authorized_until = 0
+delete_by = 0
+authorize_codex = false
+authorize_workspace_writes = false
+retain_private_timeline = false
+synthetic_mixed = false
+reviewer = "owner"
+```
+
+Use integer Unix seconds. The window is start-inclusive and end-exclusive. At startup more than 190 seconds must remain. Allow the full hour for a complete study. `delete_by` must cover the authorization window and fall within seven real days of startup. `max_requests` can be 1–10,000. The reviewer is the owner or a designated `operator` independent of the writer. All three execution, write and private-retention permissions must be true for this protocol. The CLI version is an owner attestation. The supervisor hashes the executable and checks a fresh pinned copy before each dispatch. Use a self-contained executable compatible with the isolated environment. A symlink or a launcher requiring an unavailable installation tree will fail.
+
+The owner supplies the SHA-256 of the exact reviewed TOML bytes through a trusted channel. The hash binds the invocation to those bytes. The host account and operator remain trusted. Use a fixed copy of the reviewed build for the entire study and its closeout.
+
+```sh
+"$bin" replay verify --study "$study" --approval "$approved_sha256"
+```
+
+`verify` checks the pins, settings, clock window, directory and socket metadata. It does not execute the adapter, connect, validate credentials or consume approval. A successful rehearsal and preflight cannot establish that a given Codex build and provider work together.
+
+Only after separate live approval, the operator can run `reverie replay supervise --study DIR --approval SHA256` once in the foreground. This creates `consumed` and a private `run/` directory. It cannot resume an interrupted study. Keep a second terminal ready for review and stop requests.
+
+## Provider boundary
+
+The [launcher](../crates/reverie-cli/src/observer/delivery/replay/isolation.rs) creates fresh Linux namespaces for each invocation. The writer sees isolated process state, an empty temporary home, read-only system tools and libraries, and the released workspace. Its writable persistent areas are `notes/` and `drafts/`. A separate reply directory receives the structured result. The adapter shares the [standard spark instruction and outcome schema](../crates/reverie-cli/src/observer/delivery/harness/codex.rs). It requests ephemeral workspace-write execution with user configuration ignored and web search disabled. Only setup receives the brief.
+
+The writer has loopback only. The [local bridge](../crates/reverie-cli/src/observer/delivery/replay/provider.py) runs outside the writer's PID and filesystem view. It forwards only `POST /v1/responses` to an **owner-approved authenticated adapter** listening on a local Unix socket. The socket and its private parent must belong to the operator. No host Codex login, API key, ambient proxy or caller authorization header is passed through. Socket identity and consent are rechecked.
+
+The adapter must accept HTTP with a known body length and a JSON request, add its own credentials, enforce the approved upstream and model, return an HTTP response including any streamed events, and close the connection. The bridge limits requests to 16 MiB, checks the model and any supplied reasoning effort, and rejects server-side search, requested background work and explicit storage. It reserves one request durably before forwarding, even if the connection subsequently fails. When the ceiling is exhausted, new requests are refused and subsequent scans can continue without delivery.
+
+**A request count cannot bound tokens or currency.** The operator must arrange any required hard cost control and confirm provider retention separately. Reverie never retrieves credentials or starts an authenticated gateway. Real CLI compatibility, billing and external retention are untested. A local stand-in supplies the socket during the offline process tests. Treat the pinned program and host as trusted. Use a disposable account with no unrelated secrets.
+
+### Optional foreground gateway
+
+The source checkout includes a [Python 3.11+ gateway](../crates/reverie-cli/examples/m7_gateway.py) for a provider that accepts a bearer token at `https://HOST/v1/responses`. A different approved adapter can implement the same socket protocol. The example is separate from the release binary. Have the owner approve its exact file digest, HTTPS hostname and account limits alongside the study. The study agreement binds the socket path. It does not pin the gateway program or hostname.
+
+Only after live authorization, run `python3 -ISB crates/reverie-cli/examples/m7_gateway.py --study DIR --approval SHA256 --host HOST` in a private foreground terminal before `replay verify`. Use the approved lowercase hostname alone. Check the displayed destination before entering a dedicated token at the hidden prompt. Never put a credential in the agreement, workspace, command line, terminal history or report. The gateway requires a fresh study. Leave it running for the single session of `supervise`. A startup or provider failure can end the study. Do not restart a consumed study.
+
+The gateway checks the agreement, consumed marker, counted request and current lease. It rechecks after TLS connection setup, sets `store=false` and the approved effort when absent, and refuses conflicting settings, redirects, hosted tools and references to previous responses. It forwards JSON or streamed events from a successful response. It discards upstream error bodies and supplies only its own response headers. It exits on stop, expiry or a completion report. After a crash or a cancelled preflight, stop it manually and verify the private socket is gone. A closed connection cannot retract a request an upstream provider has received. Verify remote settlement and retention independently.
+
+## Review between sessions
+
+The actor sees only already released Markdown, its own work, the guide and the current input. Feed snapshots, future events, labels, control files, the active pin table, grant proofs and the coordinator stay outside the workspace. Neither the actor nor its cards can widen access. The writer receives approved card wording and selected references. Only independent review can promote drafts.
+
+1. After initialization or a spark, look for `run/request-N.json`, where `N` is the grant generation. Inspect proposed `run/workspace/drafts/ID.md` against the [card format](PROJECTION.md#approved-card-revisions). Each writable area accepts at most 32 flat Markdown files, 16 KiB each, with lowercase IDs of at most 64 characters. Reject wording that copies sources or includes private details, locators or upstream identifiers.
+2. Prepare `review-N.json` outside the workspace. The JSON object contains only approved ID and exact SHA-256 pairs from the request. For a removal use the requested `remove:PRIOR_DIGEST`. Omit rejected entries. To reject everything, submit `{}`. Publish by atomic rename into `run/`. Never edit a proposal on the writer's behalf.
+3. Unanswered proposals remain inactive after 180 real seconds. Wrong hashes, invalid accepted cards, unexpected workspace input or changed permissions stop the study. An unapproved edit or removal preserves the prior active revision. Approval invalidates stale offers and takes effect at the next scheduled scan. Initial cards take effect at offset zero.
+
+## Private records
+
+Keep all study files accessible only to the owner and designated operator. The study database is unencrypted. Use the [review worksheet](M7_REVIEW.md) for qualitative judgments. The real supervisor prints only a brief completion summary.
+
+| File under `run/` | Use |
+| --- | --- |
+| `materials.json`, `approved.json` | Frozen material hashes and active card pins. Drafts stay separate. |
+| `envelope-N.json` | Exact approved input at a committed spark. Check the corresponding start before calling it delivered. Rate the input before looking at the outcome where practical. |
+| `state.db` | Coordinator, reservations, receipts and private `timeline(seq, at, elapsed_ms, data)`. `at` is virtual UTC in seconds. The timeline links polls, offers, grants, observed process starts, completions and reviews. Reconciliation entries include real UTC. Never export this database. |
+| `requests` | One byte per reserved provider request. The count can exceed successful responses. |
+| `report.json` | Completion or handled stop, coverage, initial lexicon, limits, accounting, wake rows, edits and later reuse. A crash may leave no report. Use `inspect` for current accounting after reconciliation. |
+
+Times in the summary's `at` fields are offsets from virtual start. Envelopes, expiry, snooze, cooldown and receipt times use virtual Unix seconds. A complete run ends at offset 604,800. A partial one reports the last virtual instant and last scheduled scan. A confirmed start indicates successful execution of the pinned program. Actual reads and tool actions are unknown. Streams and private reasoning are discarded.
+
+A later candidate needs selected support to receive credit for a new note origin. Setup, unchanged origins and copies are excluded. The comparison restores one prior edit at a time with the same pre-scan history, gate state and other inputs. `winner_changed` compares winning card sets. `grant_generation` links an actual grant. Question counts use new normalized fragments ending in a question mark. Task closure requires an open fragment to become checked. Relationship counts refer to declarations, including those with inactive endpoints. These are observable changes. A human must judge whether a later session pursued the question.
+
+## Stop and closeout
+
+Create `run/STOP` to request a stop. Withdrawing the approval also blocks dispatch. Keep the study directory and the consumed marker in place. Wait for the foreground supervisor to exit. No automatic restart, replacement writer, service registration or scheduled disposal is provided.
+
+```sh
+"$bin" replay inspect --study "$study"
+```
+
+Compare reserved attempts, confirmed starts, debits and receipts. If a writer is uncertain, first verify that the original execution, descendants, provider requests and destination effects are settled. Only then use `replay reconcile --study DIR GENERATION --stopped` with exactly one of the following dispositions.
+
+- `--release` closes a stopped initialization.
+- `--no-feedback` closes a spark without relevance training and keeps the debit.
+- `--outcome OUTCOME` records a verified original outcome. Use `--snooze SECONDS` only with `defer`. The other outcomes are `reflect`, `explore`, `dismiss` and `reach_out`.
+
+Inspect again. Keep unresolved work fenced and escalate promptly to the owner if reconciliation is blocked. After confirming cessation, the operator uses `replay dispose --study DIR --stopped` to remove only the sealed run directory. It refuses active locks and unresolved grants. The original approval, consumed marker, gateway and executable remain under owner control. Preserve the single-use marker through the authority window. Remove the remaining private agreement and review material by the agreed UTC deadline, earlier on withdrawal. Confirm gateway cleanup independently. Never copy a private study into this repository.
+
+## Verify offline
+
+Run the ordinary [reference](SIMULATION.md#acceptance-suite), [delivery](DELIVERY.md#verify) and [harness](HARNESS.md#verify) checks as well as the following from the workspace root.
+
+```sh
+cargo test --locked -p reverie-cli --bin reverie observer::delivery::replay
+cargo test --locked --release -p reverie-cli --test replay_week
+cargo test --locked --release -p reverie-cli --test replay -- --include-ignored --skip full_hour_sealed_study
+cargo test --locked --release -p reverie-cli --test replay full_hour_sealed_study -- --ignored --nocapture
+python3 -ISB -Werror crates/reverie-cli/tests/m7_gateway.py target/release/reverie -v
+```
+
+The last three commands need the Linux facilities above. The first process group includes a 180-second timeout. The separate hour-long test exercises the sealed approval path, exact review and disposal. Both use only pinned synthetic scripts and local socket replies. The [gateway tests](../crates/reverie-cli/tests/m7_gateway.py) also need the release binary, Python 3.11+ and the OpenSSL command. They generate a disposable certificate and exercise streaming over a local Unix socket pair with a synthetic token. Restrict `--include-ignored` to this test binary. Other suites have separately authorized login-manager tests.

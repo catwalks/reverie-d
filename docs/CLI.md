@@ -16,6 +16,21 @@ Use `reverie --help` to list commands, `reverie --version` to check the build an
 - For `sim`, select a fixture with `--scenario resume` or compare estimators with `--model both`. The extra `sources`, `somatic` and `mixed` scenarios each require explicit selection. Use the default durations for a full comparison. `--days N` can shorten coverage.
 - `sim` and `init` record `--seed N` (default 0). The current fixtures and profile use fixed parameters. The live observer uses decay.
 
+## Replay the synthetic week
+
+The [M7 runner](REPLAY.md) is available from the `0.0.2` development branch. It ignores `REVERIE_HOME`. Only `check` is portable. The remaining commands require Linux.
+
+| Command | Effect |
+| --- | --- |
+| `reverie replay check [--mixed] [--trace]` | Compare paired observation, then exercise an independent memory-only consumer. `--mixed` adds the synthetic mixed consumer. `--trace` includes every poll. |
+| `reverie replay describe` | Print build and fixture digests and execution limits. |
+| `reverie replay rehearse [--mixed] [--pace-seconds N] [--stop-file PATH]` | Run the built-in stand-in with immediate replay or a pacing target of 1–3,600 seconds. No provider contact. |
+| `reverie replay verify --study DIR --approval SHA256` | Check unused [study approval](REPLAY.md#before-a-real-study) and pins without launching or connecting. |
+| `reverie replay supervise --study DIR --approval SHA256` | **Real execution can incur charges.** Requires fresh authorization for one study. |
+| `reverie replay inspect --study DIR` | Read stopped study accounting without reading the workspace. |
+| `reverie replay reconcile --study DIR GENERATION --stopped` | Resolve an uncertain generation. Also supply `--release`, `--no-feedback` or `--outcome OUTCOME` and any required `--snooze SECONDS`. |
+| `reverie replay dispose --study DIR --stopped` | [Delete the sealed run](REPLAY.md#stop-and-closeout) after checking all work has stopped and all grants are reconciled. |
+
 ## Observe and inspect
 
 | Command | When to use it |

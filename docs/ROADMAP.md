@@ -4,7 +4,7 @@
 
 The [long-term question](POSITIONING.md) is whether an agent can develop a self-directed stream of thought across sessions. The milestones below test how associations surface, when they help and how to keep the agent and owner in control. Measuring how a line of inquiry develops across sessions remains open.
 
-**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. The [revised M7 test plan](M7_PLAN.md) is a draft for owner review. Implementation and execution await approval. Further [platform qualification](QUALIFICATION.md) is deferred.
+**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. On branch `0.0.2`, the owner approved development and offline verification of the [revised M7 plan](M7_PLAN.md). The [readiness report](M7_READINESS.md) covers the synthetic checks. A real Codex run and model usage still require separate approval. Further [platform qualification](QUALIFICATION.md) is deferred.
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
@@ -24,9 +24,9 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M6c · Implemented** | [Mixed-channel evaluation](MIXED.md) | Compare memory alone, memory with each optional channel and all three together under identical owner limits. |
 | **M7a · Implemented** | [Paired observation and private review](EXPERIMENT.md) | One scan evaluates the authorized configurations. Reviewers can label proposals and suppressed opportunities without training the gate. |
 | **M7b · Pilot stopped** | Two observation-only rounds | Both ended early. Keep their histories separate and honor their disposal agreements. No conclusion about delivered usefulness. |
-| **M7b-1 · Proposed** | [Experiment clock](M7_PLAN.md#m7b-1-experiment-clock) | Reproduce timed decisions under both event-driven and paced replay. Keep process limits on real time. |
-| **M7b-2 · Proposed** | [Fast decision checks](M7_PLAN.md#m7b-2-fast-decision-checks) | Replay changing notes and feed snapshots. Check restraint, budgets, expiry and duplicate handling before any real launch. |
-| **M7c · Proposed run** | [One Codex identity over seven virtual days](M7_PLAN.md#m7c-supervised-codex-loop) | Trace real launches, receipts, voluntary edits and later decisions within about one real hour. The [routine comparison tools](TRIAL.md) already exist. |
+| **M7b-1 · Implemented** | [Experiment clock](M7_PLAN.md#m7b-1-experiment-clock) | Reproduce timed decisions under both event-driven and paced replay. Keep process limits on real time. |
+| **M7b-2 · Implemented** | [Fast decision checks](M7_PLAN.md#m7b-2-fast-decision-checks) | Replay changing notes and feed snapshots. Check restraint, budgets, expiry and duplicate handling before any real launch. |
+| **M7c · Awaiting live approval** | [One Codex identity over seven virtual days](M7_PLAN.md#m7c-supervised-codex-loop) | Trace real launches, receipts, voluntary edits and later decisions within about one real hour. The [routine comparison tools](TRIAL.md) already exist. |
 | **M8a · Implemented** | [Observation lifecycle and health](RECOVERY.md) | Enforce a durable stop, reviewed restart authority, absolute deadlines and a cumulative poll limit across processes. |
 | **M8b · Implemented** | [Failure handling and recovery](RECOVERY.md#retries-and-repair) | Retry temporary outages within a persistent limit, preserve committed state across crashes and report clock gaps and faults. |
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |
@@ -75,9 +75,9 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M7b — Why the pilot stopped.** Both rounds observed proposals without waking an agent. The second round refreshed external snapshots, but the pilot supplied no continuing stream of new memory. An unchanged memory fragment loses support 24 hours after first observation under the pilot policy. Once all memory support expires, fresh headlines alone cannot win. A longer run with static notes would tell us little about how an agent responds to a spark.
 
-**M7b-1 and M7b-2 — Test timing and restraint.** Extend the virtual time already used by [simulation](SIMULATION.md) to a disposable experiment with changing Markdown and timestamped feeds. Use the existing lexical matcher and simple decay. Compare memory alone with memory plus feeds. Exercise feedback and limits with a fake consumer in a separate run.
+**M7b-1 and M7b-2 — Test timing and restraint.** [Replay](REPLAY.md) processes 10,080 one-minute scans of changing Markdown and local Atom snapshots. It preserves the lexical matcher and simple decay. `reverie replay check --mixed` compares paired observation and exercises two separate scripted consumers. A Linux stand-in rehearses the timed supervisor in a disposable workspace. [Offline results and limitations](M7_READINESS.md) include the recurrence finding.
 
-**M7c — Follow a spark across sessions.** Start with one fresh Codex identity. Let it build a lexicon, then observe what it chooses to do with each delivered spark. Look for a later decision that depends on something the agent chose to leave behind. The [draft protocol](M7_PLAN.md) identifies the required changes to delivery, limits on real launches, review questions and stop conditions. Current releases still restrict feed inputs to observation.
+**M7c — Follow a spark across sessions.** Start with one fresh Codex identity. Let it build a lexicon, then observe what it chooses to do with each delivered spark. Look for a later decision that depends on something the agent chose to leave behind. The [protocol](M7_PLAN.md) defines the launch limits, review questions and stop conditions. The one-hour run needs [a fresh agreement](REPLAY.md#before-a-real-study). Only the isolated experiment accepts explicitly authorized synthetic mixed delivery. Ordinary homes still restrict feeds to observation.
 
 A [comparison with an existing routine](TRIAL.md) remains a separate field study. The accelerated exercise cannot estimate real-world usefulness, human interruption rates or unattended reliability.
 

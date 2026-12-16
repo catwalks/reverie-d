@@ -4,7 +4,7 @@
 
 The trial compares two ways of waking the same identity. The coordinator records discretionary spark grants and their eventual outcomes. A reviewer records actual wakes from the existing routine and judges usefulness and human interruptions. Independently sampled opportunities let both approaches miss the same worthwhile moment.
 
-**The tooling is implemented and tested offline.** A live trial still needs its own agreement with the owner and participant. Both M7b observation rounds have ended. Keep those homes stopped. The proposed [accelerated Codex experiment](M7_PLAN.md#m7c-supervised-codex-loop) uses a new synthetic identity and does not measure an existing routine.
+**The tooling is implemented and tested offline.** A live trial still needs its own agreement with the owner and participant. Both M7b observation rounds have ended. Keep those homes stopped. The separately gated [accelerated Codex experiment](M7_PLAN.md#m7c-supervised-codex-loop) uses a new synthetic identity and does not measure an existing routine.
 
 ## Try the offline example
 

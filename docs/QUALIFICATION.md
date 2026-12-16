@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Roadmap](ROADMAP.md) · [User services](SERVICE.md) · [Recovery](RECOVERY.md) · [Maintenance](MAINTENANCE.md)
 
-M8e tests observation in the owner's login session. **No platform has completed unattended qualification.** Native macOS and Windows are the primary targets. Linux and WSL2 use the same user unit, with separate availability checks for WSL2. Login-independent operation, launching an agent, notifications and machine wake remain outside this test. Use disposable test homes for qualification. Further qualification is deferred. The [proposed M7 replay](M7_PLAN.md) does not exercise host reliability.
+M8e tests observation in the owner's login session. **No platform has completed unattended qualification.** Native macOS and Windows are the primary targets. Linux and WSL2 use the same user unit, with separate availability checks for WSL2. Login-independent operation, launching an agent, notifications and machine wake remain outside this test. Use disposable test homes for qualification. Further qualification is deferred. The [M7 replay](REPLAY.md) does not exercise host reliability.
 
 ## Verify
 
