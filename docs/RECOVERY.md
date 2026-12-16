@@ -104,7 +104,7 @@ Inspect `state` and `reason` in the report. The command can successfully report 
 
 When available, `last_commit_at` gives the wall second recorded while saving the last successful managed decision. `last_timing` and `elapsed_s` describe the clock transition and logical gap leading to that observation. A rollback can make actual downtime unknowable. During a failure, `failure` includes only `kind`, `consecutive` and `at`. `retry_at` gives the next eligible Unix second if one remains inside the window. `retry_wait` blocks an early attempt. `retry_due` means an idle worker can be started again. Optional details are omitted when unavailable.
 
-Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. For an upgraded home the optional `maintenance` and `delete_at` fields report [retention and disposal](MAINTENANCE.md#when-cleanup-runs) separately from the stop flag. Keep the existing M7b one-launch homes on their agreed policy and binary.
+Health is a point-in-time diagnostic. It cannot certify that a later scan will succeed. For an upgraded home the optional `maintenance` and `delete_at` fields report [retention and disposal](MAINTENANCE.md#when-cleanup-runs) separately from the stop flag. Both M7b pilot rounds have ended. Leave their homes stopped.
 
 ## Verify
 

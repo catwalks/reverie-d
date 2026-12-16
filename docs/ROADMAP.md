@@ -4,7 +4,7 @@
 
 The [long-term question](POSITIONING.md) is whether an agent can develop a self-directed stream of thought across sessions. The milestones below test how associations surface, when they help and how to keep the agent and owner in control. Measuring how a line of inquiry develops across sessions remains open.
 
-**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. [Platform qualification](QUALIFICATION.md) is in progress. The M7b observation pilot and a separately authorized supervised trial are intended to measure usefulness in practice.
+**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. The [revised M7 test plan](M7_PLAN.md) is a draft for owner review. Implementation and execution await approval. Further [platform qualification](QUALIFICATION.md) is deferred.
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
@@ -23,13 +23,15 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M6b · Implemented** | [Direct RAM measurements](SOMATIC.md) | Separate emergency permission, freshness and duration are checked in observation. The simulator checks debits and debounce. |
 | **M6c · Implemented** | [Mixed-channel evaluation](MIXED.md) | Compare memory alone, memory with each optional channel and all three together under identical owner limits. |
 | **M7a · Implemented** | [Paired observation and private review](EXPERIMENT.md) | One scan evaluates the authorized configurations. Reviewers can label proposals and suppressed opportunities without training the gate. |
-| **M7b · Authorized** | Consented observation pilot | Compare paired proposals, sampled judgments, repeat frequency, coverage and cost within each participating home. Record gaps and missing reviews. |
-| **M7c · Tools implemented** | [Supervised wake experiment](TRIAL.md) | Offline tests cover grants, independent ratings and paired misses. A live comparison with the existing routine awaits M7b results and separate permission. |
+| **M7b · Pilot stopped** | Two observation-only rounds | Both ended early. Keep their histories separate and honor their disposal agreements. No conclusion about delivered usefulness. |
+| **M7b-1 · Proposed** | [Experiment clock](M7_PLAN.md#m7b-1-experiment-clock) | Reproduce timed decisions under both event-driven and paced replay. Keep process limits on real time. |
+| **M7b-2 · Proposed** | [Fast decision checks](M7_PLAN.md#m7b-2-fast-decision-checks) | Replay changing notes and feed snapshots. Check restraint, budgets, expiry and duplicate handling before any real launch. |
+| **M7c · Proposed run** | [One Codex identity over seven virtual days](M7_PLAN.md#m7c-supervised-codex-loop) | Trace real launches, receipts, voluntary edits and later decisions within about one real hour. The [routine comparison tools](TRIAL.md) already exist. |
 | **M8a · Implemented** | [Observation lifecycle and health](RECOVERY.md) | Enforce a durable stop, reviewed restart authority, absolute deadlines and a cumulative poll limit across processes. |
 | **M8b · Implemented** | [Failure handling and recovery](RECOVERY.md#retries-and-repair) | Retry temporary outages within a persistent limit, preserve committed state across crashes and report clock gaps and faults. |
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |
 | **M8d · Implemented** | [Observation maintenance](MAINTENANCE.md) | Apply retention without a scan, honor irreversible withdrawal and deletion deadlines, recover interrupted migrations and refuse unsafe downgrades. |
-| **M8e · In progress** | [Platform qualification](QUALIFICATION.md) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
+| **M8e · Deferred** | [Platform qualification](QUALIFICATION.md) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
 
 The order describes dependencies. Dates remain open. Additional harnesses, reference resolution and external actions remain proposals.
 
@@ -69,13 +71,19 @@ On Linux x86-64 with stable Rust 1.100.1, the full default-horizon `sim --model 
 
 **M7a — Prepare the field experiment.** [The comparison](EXPERIMENT.md) preserves origin and timing across configurations and applies the trace limit independently in each. `reverie shadow --channels` compares proposals. `reverie review` records judgments separately from delivery feedback. [Synthetic tests](../crates/reverie-cli/tests/experiment.rs) cover private review, concurrent answers and withdrawal.
 
-**M7b — Observe existing routines.** Review sampled proposals and suppressed opportunities with consenting participants. Keep the observation-only pilot independent of development builds. Use observed coverage, missed reviews and repeated proposals to choose the supervised comparison window and sample frequency.
+### Revised M7 experiments
 
-**M7c — Measure delivered usefulness.** The [trial tools](TRIAL.md) join committed grants to terminal receipts and compare them with logged routine wakes. Reviewers independently judge useful opportunities, actual wakes and human interruptions. Keep private ratings separate from delivery feedback. Test against the simple decay baseline under the same owner limits and exposure time. Trial learned edges, endocrine modulation or different estimators one change at a time. Adopt a change only when the measured benefit justifies the extra cost and interruptions.
+**M7b — Why the pilot stopped.** Both rounds observed proposals without waking an agent. The second round refreshed external snapshots, but the pilot supplied no continuing stream of new memory. An unchanged memory fragment loses support 24 hours after first observation under the pilot policy. Once all memory support expires, fresh headlines alone cannot win. A longer run with static notes would tell us little about how an agent responds to a spark.
+
+**M7b-1 and M7b-2 — Test timing and restraint.** Extend the virtual time already used by [simulation](SIMULATION.md) to a disposable experiment with changing Markdown and timestamped feeds. Use the existing lexical matcher and simple decay. Compare memory alone with memory plus feeds. Exercise feedback and limits with a fake consumer in a separate run.
+
+**M7c — Follow a spark across sessions.** Start with one fresh Codex identity. Let it build a lexicon, then observe what it chooses to do with each delivered spark. Look for a later decision that depends on something the agent chose to leave behind. The [draft protocol](M7_PLAN.md) identifies the required changes to delivery, limits on real launches, review questions and stop conditions. Current releases still restrict feed inputs to observation.
+
+A [comparison with an existing routine](TRIAL.md) remains a separate field study. The accelerated exercise cannot estimate real-world usefulness, human interruption rates or unattended reliability.
 
 ## M8 · Recovery and unattended operation
 
-The [observer](OBSERVATION.md) already preserves committed state across manual restarts. M8 adds lifecycle management. Automatic recovery is opt-in and covers observation only. Services run in the owner's login session. Login-independent operation needs a future, separate opt-in. The current M7b agreement permits one launch per home within a fixed window. A missed start or interrupted run stays stopped. Recovery cannot alter an active trial.
+The [observer](OBSERVATION.md) already preserves committed state across manual restarts. M8 adds lifecycle management. Automatic recovery is opt-in and covers observation only. Services run in the owner's login session. Login-independent operation needs a future, separate opt-in. The first M7b round permitted one launch per home. Those homes stay stopped. Recovery applies only to separately enrolled homes under their own approved limits.
 
 | Stage | Deliverable |
 | --- | --- |
