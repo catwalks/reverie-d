@@ -218,16 +218,17 @@ impl Run {
         Ok(self.report.finish())
     }
 
-    fn poll(&mut self, offset: u64, permitted: bool) -> io::Result<Poll> {
+    fn poll(&mut self, offset: u64, blocked: Option<&'static str>) -> io::Result<Poll> {
         let clock = self.ledger.advance(offset)?;
         let arrivals = self.timeline.expose(offset);
         let frame = self.ledger.state.frame();
         let cycle = self.evaluate(clock, &frame)?;
         let offer = self.ledger.offer(&cycle, &self.book.scope);
         let repeated = self.book.lexicon.issue_shadow(&cycle, &frame).is_some();
-        let enabled = permitted && self.ledger.remaining()?;
+        let blocked = blocked.or(self.ledger.blocked()?);
+        let enabled = blocked.is_none();
         self.report
-            .scan(&cycle, offer, arrivals, frame.spent, repeated, enabled)?;
+            .scan(&cycle, offer, arrivals, &frame, repeated, blocked)?;
         self.ledger.checkpoint()?;
         Ok(Poll {
             cycle,
@@ -263,6 +264,7 @@ impl Run {
         let row = json!({"at":offset,"offer":offer.offer_id,"generation":context.generation,
             "envelope":envelope,"debit":1,"spent_today":self.ledger.state.model.spent,
             "same_issue":poll.repeated});
+        self.report.pending = Some(row.clone());
         Ok(Some(Grant {
             proof: context,
             envelope,
@@ -287,12 +289,14 @@ impl Run {
         grant.row["receipt"] = json!(receipt);
         grant.row["threshold_after"] = json!(self.ledger.state.model.threshold);
         grant.row["duplicate_receipt"] = json!(retry);
+        self.report.pending = None;
+        grant.row["feedback_accepted"] = json!(outcome != Completion::NoFeedback);
         self.report.wakes.push(grant.row);
         Ok(())
     }
 
     fn step(&mut self, offset: u64) -> io::Result<()> {
-        let poll = self.poll(offset, true)?;
+        let poll = self.poll(offset, None)?;
         if let Some(grant) = self.claim(&poll)? {
             self.settle(grant, script(self.report.wakes.len()), true)?;
         }

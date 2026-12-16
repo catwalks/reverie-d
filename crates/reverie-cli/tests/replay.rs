@@ -279,30 +279,18 @@ fn stopped_malformed_or_failed_peer_preserves_one_debit() {
         ("echo invalid > \"$output\"", "invalid_outcome"),
     ] {
         let s = Study::new(action);
-        let mut child = s.launch();
-        let start = Instant::now();
-        while child.try_wait().unwrap().is_none() {
-            if let Ok(connection) = rusqlite::Connection::open_with_flags(
-                s.file("state.db"),
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            ) {
-                let receipts: rusqlite::Result<u64> =
-                    connection.query_row("SELECT count(*) FROM receipts", [], |r| r.get(0));
-                if receipts == Ok(2) {
-                    break;
-                }
-            }
-            assert!(start.elapsed() < Duration::from_secs(15));
-            thread::sleep(Duration::from_millis(40));
-        }
-        fs::write(s.file("STOP"), "").unwrap();
-        fails(child.wait_with_output().unwrap(), "operator_stop");
+        let child = s.launch();
+        fails(child.wait_with_output().unwrap(), reason);
         let status = s.inspect();
         assert_eq!(status["debits"], 1);
         assert_eq!(status["receipts"], 2);
         let data = fs::read_to_string(s.file("report.json")).unwrap();
         assert!(!data.contains("CANARY") && !data.contains("proof_hash"));
         let report: Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(report["accounting"]["debits"], 1);
+        assert_eq!(report["accounting"]["processes_started"], 2);
+        assert_eq!(report["decisions"]["accepted_feedback"], 0);
+        assert_eq!(report["stop"], reason);
         let wake = &report["decisions"]["wakes"][0];
         assert_eq!(wake["status"], reason);
         assert_eq!(wake["receipt"]["completion"], "no_feedback");
@@ -316,6 +304,13 @@ fn interrupted(s: &Study) {
     assert_eq!(status["debits"], 1);
     assert_eq!(status["receipts"], 1);
     assert_eq!(status["uncertain"], true);
+    if let Ok(raw) = fs::read(s.file("report.json")) {
+        let report: Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(report["accounting"]["debits"], 1);
+        assert_eq!(report["decisions"]["grants"], 1);
+        assert_eq!(report["decisions"]["receipts"], 0);
+        assert_eq!(report["decisions"]["wakes"][0]["status"], "unconfirmed");
+    }
     fails(
         s.command("dispose").arg("--stopped").output().unwrap(),
         "reconciliation_required",

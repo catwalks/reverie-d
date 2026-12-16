@@ -390,7 +390,7 @@ fn independent_run_limit_survives_midnight() {
         let question = format!("- [ ] [[{id}]]");
         r.deliver(day as u64 * DAY + 60, &question, Completion::Reflect);
     }
-    assert!(!r.ledger.remaining().unwrap());
+    assert_eq!(r.ledger.blocked().unwrap(), Some("run_cap"));
     let offer = r.proposed(6 * DAY + 600, "- [ ] [[return]]");
     let c = r.tick(6 * DAY + 600, "- [ ] [[return]]");
     assert!(r.ledger.claim(&r.book, offer.offer_id, &c).is_err());

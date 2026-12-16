@@ -29,6 +29,7 @@ struct Supervisor {
     stop_file: Option<PathBuf>,
     started: u64,
     pauses: Duration,
+    paused_since: Option<Instant>,
 }
 
 pub(super) fn rehearse(
@@ -47,6 +48,7 @@ pub(super) fn rehearse(
         stop_file,
         started: 0,
         pauses: Duration::ZERO,
+        paused_since: None,
     };
     let result = supervisor.run(mixed)?;
     drop(supervisor);
@@ -72,6 +74,7 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
         stop_file: None,
         started: 0,
         pauses: Duration::ZERO,
+        paused_since: None,
     };
     let result = supervisor.run(mixed)?;
     Ok(
@@ -92,12 +95,16 @@ impl Supervisor {
         Ok(meter.len())
     }
 
-    fn available(&self) -> io::Result<bool> {
-        Ok(self.timer.can_dispatch()?
-            && match &self.approval {
-                Some(approval) => self.usage()? < approval.policy.max_requests as usize,
-                None => true,
-            })
+    fn blocked(&self) -> io::Result<Option<&'static str>> {
+        Ok(if !self.timer.can_dispatch()? {
+            Some("time_reserve")
+        } else if let Some(approval) = &self.approval
+            && self.usage()? >= approval.policy.max_requests as usize
+        {
+            Some("request_cap")
+        } else {
+            None
+        })
     }
 
     fn control(&self) -> io::Result<()> {
@@ -165,28 +172,41 @@ impl Supervisor {
 
     fn run(&mut self, mixed: bool) -> io::Result<Value> {
         let mut run = self.setup(mixed)?;
-        let result = self.play(&mut run);
+        let result = self.play(&mut run).and_then(|()| run.ledger.verify_close());
+        self.resume();
+        let stop = result.as_ref().err().map(stop_reason);
         if result.is_err() {
             run.ledger.state.disconnect();
             run.ledger.state.cancel();
             run.ledger.checkpoint()?;
-            self.log(&run,json!({"stop":true,"scans":run.report.scans,"uncertain":run.ledger.state.active.is_some()}))?;
-        } else {
-            run.ledger.verify_close()?;
+            self.log(&run,json!({"stop":stop,"scans":run.report.scans,"uncertain":run.ledger.state.active.is_some()}))?;
         }
         eprintln!(
             "supervision: {} ms paused, {} ms elapsed",
             self.pauses.as_millis(),
             self.timer.elapsed().as_millis()
         );
+        let accounting = super::ledger::accounting(&run.ledger.db)?;
+        let last_scan = run.report.scans.checked_sub(1).map(|n| n * timeline::STEP);
+        let decisions = run.report.finish();
+        if result.is_ok()
+            && (decisions["grants"] != accounting["debits"]
+                || accounting["processes_started"] != self.started)
+        {
+            return Err(io::Error::other("unaccounted_attempt"));
+        }
         let mut report = json!({"materials":timeline::materials(),"mode":"stand_in","mixed":mixed,
+            "accounting":accounting, "stop":stop,"last_scheduled_scan":last_scan,
+            "limits":{"seconds":3600,"invocation":180,"daily":timeline::DAILY,"sparks":super::ledger::SPARKS},
             "launches":self.started,"sessions":self.review.sessions,"reuse":self.review.reuse,
             "complete":result.is_ok(),"last_virtual":run.ledger.state.now()-timeline::START,
             "read_actions":"unknown","writer_active":run.ledger.state.active.is_some(),"scheduled_work":false,
-            "decisions":run.report.finish()});
+            "decisions":decisions});
         if let Some(approval) = &self.approval {
             report["mode"] = json!("supervised");
             report["settings"] = json!({"approval":approval.hash,"model":approval.policy.model,"effort":approval.policy.effort,
+                "build_sha256":approval.policy.build_sha256,"fixture_sha256":approval.policy.fixture_sha256,
+                "executable_sha256":approval.policy.executable_sha256,"reviewer":approval.policy.reviewer,
                 "cli_version":approval.policy.cli_version,"requests":self.usage()?,"limit":approval.policy.max_requests,
                 "delete_by":approval.policy.delete_by,"elapsed_ms":self.timer.elapsed().as_millis(),"paused_ms":self.pauses.as_millis()});
             files::export(
@@ -199,11 +219,17 @@ impl Supervisor {
         Ok(report)
     }
 
+    fn resume(&mut self) {
+        if let Some(pause) = self.paused_since.take() {
+            self.pauses += pause.elapsed();
+        }
+    }
+
     fn play(&mut self, run: &mut Run) -> io::Result<()> {
-        let pause = Instant::now();
+        self.paused_since = Some(Instant::now());
         self.release(run)?;
         self.review.verify(&self.root, &run.book)?;
-        if !self.available()? {
+        if self.blocked()?.is_some() {
             return Err(io::Error::other("initialization_window_closed"));
         }
         let Reply::Granted { context, .. } = run.ledger.send(
@@ -216,19 +242,24 @@ impl Supervisor {
         else {
             return Err(io::Error::other("initialization_denied"));
         };
+        self.log(run, json!({"initialization_reserved":context.generation}))?;
         let (outcome, status) = self.invoke(run, &context, None)?;
         run.ledger
             .settle(&run.book, &context, None, Completion::Released)?;
+        self.log(
+            run,
+            json!({"initialization_closed":context.generation,"status":status}),
+        )?;
         if outcome != Completion::Released {
             return Err(io::Error::other(status));
         }
         self.review(run, true)?;
-        self.pauses += pause.elapsed();
+        self.resume();
 
         for index in 0..timeline::SCANS {
             self.control()?;
             let prior = run.history.clone();
-            let poll = run.poll(index * timeline::STEP, self.available()?)?;
+            let poll = run.poll(index * timeline::STEP, self.blocked()?)?;
             self.log(
                 run,
                 json!({"poll":index,"summary":poll.cycle.summary,"candidates":poll.cycle.candidates,
@@ -237,22 +268,36 @@ impl Supervisor {
             )?;
             self.review.compare(run, &prior, &poll)?;
             if poll.offer.is_some() && poll.enabled {
-                let pause = Instant::now();
+                self.paused_since = Some(Instant::now());
                 self.release(run)?;
                 self.review.verify(&self.root, &run.book)?;
                 self.control()?;
-                if self.available()?
+                if self.blocked()?.is_none()
                     && let Some(mut grant) = run.claim(&poll)?
                 {
                     self.log(run, json!({"grant":grant.row}))?;
+                    if self.approval.is_some() {
+                        // The reviewer can evaluate the input before seeing
+                        // the outcome, without looking at diagnostic scores.
+                        let name = format!("envelope-{}.json", grant.proof.generation);
+                        files::export(
+                            &self.root.dir,
+                            &name,
+                            Some(&serde_json::to_vec(&grant.envelope)?),
+                        )?;
+                    }
                     let (outcome, status) =
                         self.invoke(run, &grant.proof, Some(&grant.envelope))?;
                     grant.row["status"] = json!(status);
                     run.settle(grant, outcome, self.approval.is_none())?;
                     self.log(run, json!({"settled":run.report.wakes.last()}))?;
+                    if outcome == Completion::NoFeedback {
+                        // No implicit retry after a broken adapter or sandbox.
+                        return Err(io::Error::other(status));
+                    }
                     self.review(run, false)?;
                 }
-                self.pauses += pause.elapsed();
+                self.resume();
             }
             self.timer.pace(index + 1, || self.control())?;
         }
@@ -345,7 +390,7 @@ impl Supervisor {
         renew(run)?;
         self.review.verify(&self.root, &run.book)?;
         self.control()?;
-        if !self.available()? {
+        if self.blocked()?.is_some() {
             return Ok((Completion::NoFeedback, "dispatch_window_closed"));
         }
         let start = Instant::now();
@@ -422,5 +467,15 @@ impl Supervisor {
             Ok(answer) => (answer, "completed"),
             Err(_) => (Completion::NoFeedback, "invalid_outcome"),
         })
+    }
+}
+
+// Arbitrary io / parser errors can include paths or input bytes.
+fn stop_reason(error: &io::Error) -> String {
+    let name = error.to_string();
+    if name.len() <= 64 && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+        name
+    } else {
+        "io_or_policy_failure".to_owned()
     }
 }

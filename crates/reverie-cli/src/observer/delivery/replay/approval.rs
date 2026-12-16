@@ -31,10 +31,10 @@ pub(super) fn describe() -> io::Result<Value> {
 pub(super) struct Agreement {
     study: PathBuf,
     policy: String,
-    build_sha256: String,
-    fixture_sha256: String,
+    pub build_sha256: String,
+    pub fixture_sha256: String,
     pub executable: PathBuf,
-    executable_sha256: String,
+    pub executable_sha256: String,
     pub cli_version: String,
     pub model: String,
     pub effort: String,
@@ -47,7 +47,7 @@ pub(super) struct Agreement {
     authorize_workspace_writes: bool,
     retain_private_timeline: bool,
     pub synthetic_mixed: bool,
-    reviewer: String,
+    pub reviewer: String,
 }
 
 pub(super) struct Approval {

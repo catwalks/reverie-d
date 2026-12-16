@@ -147,8 +147,13 @@ impl Invocation {
         if envelope.is_some() {
             command.args(["--output-schema", "/choice.json"]);
         }
+        let answer = if envelope.is_some() {
+            "/reply/answer.json"
+        } else {
+            "/dev/null"
+        };
         command
-            .args(["--output-last-message", "/reply/answer.json", "-"])
+            .args(["--output-last-message", answer, "-"])
             .stdin(input)
             .stdout(Stdio::null())
             .stderr(Stdio::null());

@@ -71,15 +71,14 @@ pub(super) fn run(path: &Path, op: Operation) -> io::Result<Value> {
     state.cancel();
     match op {
         Operation::Inspect => {
-            let (reserved,launched,started,debits,receipts):(u64,u64,u64,u64,u64)=db.query_row(
-                "SELECT count(*),coalesce(sum(launched),0),coalesce(sum(started),0),count(spark),(SELECT count(*) FROM receipts) FROM attempts",
-                [],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).map_err(Failure::from)?;
-            Ok(
-                json!({"generation":state.generation,"writer":state.active.as_ref().map(|l|l.writer),
-                "uncertain":state.active.is_some(),"reserved":reserved,"launchers_started":launched,"processes_started":started,
-                "debits":debits,"receipts":receipts,"last_virtual_utc":state.clock.map(|c|c.at),
-                "delete_by":deadline,"overdue":unix_now()?>=deadline}),
-            )
+            let mut report = super::ledger::accounting(&db)?;
+            report["generation"] = json!(state.generation);
+            report["writer"] = json!(state.active.as_ref().map(|l| l.writer));
+            report["uncertain"] = json!(state.active.is_some());
+            report["last_virtual_utc"] = json!(state.clock.map(|c| c.at));
+            report["delete_by"] = json!(deadline);
+            report["overdue"] = json!(unix_now()? >= deadline);
+            Ok(report)
         }
         Operation::Reconcile(request @ Request::Reconcile { .. }) => {
             let tx = db.transaction().map_err(Failure::from)?;

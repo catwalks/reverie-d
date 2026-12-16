@@ -37,6 +37,7 @@ impl Ledger {
             "CREATE TABLE attempts (
             generation INTEGER PRIMARY KEY,
             day INTEGER NOT NULL,
+            at INTEGER NOT NULL,
             spark INTEGER UNIQUE,
             launched INTEGER NOT NULL DEFAULT 0,
             started INTEGER NOT NULL DEFAULT 0
@@ -85,8 +86,8 @@ impl Ledger {
         self.state.publish(&self.policy)
     }
 
-    pub fn remaining(&self) -> Result<bool> {
-        remaining(&self.db, self.state.day)
+    pub fn blocked(&self) -> Result<Option<&'static str>> {
+        blocked(&self.db, self.state.day)
     }
 
     pub fn claim(&mut self, book: &super::Book, id: u64, cycle: &Cycle) -> Result<Reply> {
@@ -124,7 +125,7 @@ impl Ledger {
         self.state.invalidate(scope);
         let tx = self.db.transaction()?;
         match &req {
-            Request::Claim { .. } if !remaining(&tx, self.state.day)? => return Err(LIMIT),
+            Request::Claim { .. } if blocked(&tx, self.state.day)?.is_some() => return Err(LIMIT),
             Request::Acquire { .. }
                 if tx.query_row("SELECT EXISTS(SELECT 1 FROM attempts)", [], |r| {
                     r.get::<_, bool>(0)
@@ -150,8 +151,8 @@ impl Ledger {
         {
             let spark = envelope.as_ref().map(|e| e.spark_id);
             tx.execute(
-                "INSERT INTO attempts(generation,day,spark) VALUES(?,?,?)",
-                params![context.generation, self.state.day, spark],
+                "INSERT INTO attempts(generation,day,spark,at) VALUES(?,?,?,?)",
+                params![context.generation, self.state.day, spark, self.state.now()],
             )?;
         }
         broker::record(&tx, &staged, &self.policy, Limits::default(), false)?;
@@ -227,11 +228,52 @@ impl Ledger {
     }
 }
 
-fn remaining(db: &Connection, day: i32) -> Result<bool> {
+fn blocked(db: &Connection, day: i32) -> Result<Option<&'static str>> {
     let (total, today): (usize, usize) = db.query_row(
         "SELECT count(*),count(*) FILTER(WHERE day=?) FROM attempts WHERE spark IS NOT NULL",
         [day],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    Ok(total < SPARKS && today < DAILY)
+    Ok(if total >= SPARKS {
+        Some("run_cap")
+    } else if today >= DAILY {
+        Some("daily_cap")
+    } else {
+        None
+    })
+}
+
+/// Read reservation facts independently of the writer's responses. A crash
+/// between dispatch and exec acknowledgement leaves the start unconfirmed.
+#[cfg(target_os = "linux")]
+pub(super) fn accounting(db: &Connection) -> Result<serde_json::Value> {
+    use serde_json::json;
+    let mut statement = db.prepare(
+        "SELECT a.generation,a.at,a.spark,a.launched,a.started,r.completion
+         FROM attempts a LEFT JOIN receipts r USING(generation) ORDER BY a.generation",
+    )?;
+    let mut records = statement.query([])?;
+    let mut entries = Vec::new();
+    let (mut launched, mut started, mut debits, mut receipts) = (0, 0, 0, 0);
+    while let Some(row) = records.next()? {
+        let generation: u64 = row.get(0)?;
+        let at: u64 = row.get(1)?;
+        let spark: Option<u64> = row.get(2)?;
+        let launcher: bool = row.get(3)?;
+        let process: bool = row.get(4)?;
+        let receipt: Option<Completion> = row
+            .get::<_, Option<String>>(5)?
+            .map(|text| serde_json::from_str(&text))
+            .transpose()?;
+        launched += usize::from(launcher);
+        started += usize::from(process);
+        debits += usize::from(spark.is_some());
+        receipts += usize::from(receipt.is_some());
+        entries.push(json!({"generation":generation,"at":at.checked_sub(START).ok_or(INVALID)?,
+            "spark":spark,"launcher":launcher,"process_start_confirmed":process,"completion":receipt}));
+    }
+    Ok(
+        json!({"reserved":entries.len(),"launchers_started":launched,"processes_started":started,
+        "debits":debits,"receipts":receipts,"attempts":entries}),
+    )
 }
