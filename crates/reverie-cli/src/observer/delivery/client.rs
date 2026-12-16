@@ -121,6 +121,10 @@ pub(crate) struct Reconcile {
 
 impl Reconcile {
     pub(crate) fn run(self) -> io::Result<()> {
+        submit(&observer::location()?, &self.request()?)
+    }
+
+    pub(super) fn request(self) -> io::Result<Request> {
         let completion = if self.no_feedback {
             Completion::NoFeedback
         } else if self.release {
@@ -128,14 +132,11 @@ impl Reconcile {
         } else {
             outcome(self.outcome, self.snooze)?
         };
-        submit(
-            &observer::location()?,
-            &Request::Reconcile {
-                generation: self.generation,
-                stopped: self.stopped,
-                completion,
-            },
-        )
+        Ok(Request::Reconcile {
+            generation: self.generation,
+            stopped: self.stopped,
+            completion,
+        })
     }
 }
 

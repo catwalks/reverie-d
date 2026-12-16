@@ -138,7 +138,10 @@ impl Ledger {
             cards,
             limits: Limits::default(),
         };
-        let reply = broker::request(&tx, &mut self.state, scope_access, req, cycle)?;
+        // The caller can still make a stop checkpoint after an I/O error.
+        // It must never publish an uncommitted debit or learning update.
+        let mut staged = self.state.clone();
+        let reply = broker::request(&tx, &mut staged, scope_access, req, cycle)?;
         if let Reply::Granted {
             context, envelope, ..
         } = &reply
@@ -149,8 +152,9 @@ impl Ledger {
                 params![context.generation, self.state.day, spark],
             )?;
         }
-        broker::record(&tx, &self.state, &self.policy, Limits::default(), false)?;
+        broker::record(&tx, &staged, &self.policy, Limits::default(), false)?;
         tx.commit()?;
+        self.state = staged;
         self.state.events.clear();
         if matches!(reply, Reply::Granted { .. } | Reply::Renewed { .. }) {
             self.deadline = Some(Instant::now() + Duration::from_secs(self.policy.lease_s));

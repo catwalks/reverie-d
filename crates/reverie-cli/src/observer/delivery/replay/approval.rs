@@ -161,7 +161,7 @@ impl Approval {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
         let root = private(&path)?;
         files::create_new(&root.dir, "requests".as_ref(), b"")?;
-        root.sync_home()?;
+        super::closeout::seal(&root, &used, self.policy.delete_by)?;
         Ok(root)
     }
 

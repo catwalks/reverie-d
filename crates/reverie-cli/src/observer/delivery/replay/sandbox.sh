@@ -32,7 +32,6 @@ done
 mount -t proc -o nosuid,nodev,noexec,ro proc proc
 printf 'notebook:x:0:0:Notebook:/tmp/home:/bin/sh\n' > etc/passwd
 printf 'notebook:x:0:\n' > etc/group
-mkdir -p tmp/home/.codex
 touch choice.json codex
 readonly_bind "$base/choice.json" choice.json
 readonly_bind "$base/adapter" codex

@@ -233,7 +233,7 @@ pub struct Offer {
     pub expires: u64,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Pending {
     spark: u64,
     expires: u64,
@@ -243,7 +243,7 @@ struct Pending {
     target: Target,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Lease {
     pub generation: u64,
     pub writer: Writer,
@@ -254,7 +254,7 @@ pub struct Lease {
     pub target: Option<Target>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Coordinator {
     pub clock: Option<Clock>,
     pub generation: u64,

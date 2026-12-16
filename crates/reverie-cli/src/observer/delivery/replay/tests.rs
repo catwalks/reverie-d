@@ -516,3 +516,36 @@ fn ordinary_event_and_paced_equivalence() {
     assert_eq!(event.report.finish(), paced.report.finish());
     fs::write("verified", "ok").unwrap();
 }
+
+#[test]
+fn a_failed_transaction_cannot_leak_into_a_stop_checkpoint() {
+    use super::super::broker;
+    let mut run = fixture();
+    let offer = run.proposed(60, "[[cue]]");
+    let cycle = run.tick(60, "[[cue]]");
+    run.ledger.db.execute_batch("CREATE TRIGGER prevent_reservation BEFORE INSERT ON attempts BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    assert!(run.ledger.claim(&run.book, offer.offer_id, &cycle).is_err());
+    run.ledger.checkpoint().unwrap();
+    let state = broker::read(&run.ledger.db).unwrap().0;
+    assert_eq!(state.model.spent, 0);
+    assert_eq!(state.generation, 0);
+    assert_eq!(state.offer(), Some(offer));
+    assert!(state.active.is_none());
+    run.ledger
+        .db
+        .execute_batch("DROP TRIGGER prevent_reservation;")
+        .unwrap();
+    let (proof, spark) = run.grant(60, "[[cue]]");
+    run.ledger.db.execute_batch("CREATE TRIGGER prevent_receipt BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    assert!(
+        run.ledger
+            .settle(&run.book, &proof, Some(spark), Completion::Explore)
+            .is_err()
+    );
+    run.ledger.state.disconnect();
+    run.ledger.checkpoint().unwrap();
+    let state = broker::read(&run.ledger.db).unwrap().0;
+    assert_eq!(state.model.spent, 1);
+    assert_eq!(state.model.threshold, 0.7);
+    assert_eq!(state.available(), Err(Denial::Uncertain));
+}

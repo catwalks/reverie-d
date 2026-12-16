@@ -5,6 +5,8 @@ mod approval;
 #[cfg(any(test, target_os = "linux"))]
 mod clock;
 #[cfg(target_os = "linux")]
+mod closeout;
+#[cfg(target_os = "linux")]
 mod isolation;
 mod ledger;
 mod report;
@@ -46,6 +48,28 @@ pub(crate) enum Replay {
         #[arg(long)]
         approval: String,
     },
+    /// Check a stopped study without opening the workspace.
+    #[cfg(target_os = "linux")]
+    Inspect {
+        #[arg(long)]
+        study: std::path::PathBuf,
+    },
+    /// Settle an interrupted study grant. This can never restart a study.
+    #[cfg(target_os = "linux")]
+    Reconcile {
+        #[arg(long)]
+        study: std::path::PathBuf,
+        #[command(flatten)]
+        result: super::Reconcile,
+    },
+    /// Delete the dedicated run directory after confirming all work has stopped.
+    #[cfg(target_os = "linux")]
+    Dispose {
+        #[arg(long)]
+        study: std::path::PathBuf,
+        #[arg(long, required = true)]
+        stopped: bool,
+    },
     /// Supervise only the built-in, network-isolated stand-in (Linux).
     #[cfg(target_os = "linux")]
     Rehearse {
@@ -74,6 +98,19 @@ impl Replay {
     pub fn run(self) -> io::Result<()> {
         let start = Instant::now();
         let result = match self {
+            #[cfg(target_os = "linux")]
+            Self::Inspect { study } => closeout::run(&study, closeout::Operation::Inspect),
+            #[cfg(target_os = "linux")]
+            Self::Reconcile { study, result } => {
+                closeout::run(&study, closeout::Operation::Reconcile(result.request()?))
+            }
+            #[cfg(target_os = "linux")]
+            Self::Dispose {
+                study,
+                stopped: true,
+            } => closeout::run(&study, closeout::Operation::Dispose),
+            #[cfg(target_os = "linux")]
+            Self::Dispose { .. } => Err(io::Error::other("confirm_stop_first")),
             #[cfg(target_os = "linux")]
             Self::Describe => approval::describe(),
             #[cfg(target_os = "linux")]

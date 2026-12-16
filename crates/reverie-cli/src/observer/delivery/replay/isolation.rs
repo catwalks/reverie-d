@@ -107,12 +107,18 @@ impl Invocation {
             input.write_all(timeline::BRIEF.as_bytes())?;
         }
         input.rewind()?;
-        let mut command = Command::new("/usr/bin/unshare");
+        // If the controlling process itself dies, the namespace owner must
+        // also exit. --kill-child then tears down both PID namespaces. The
+        // original debit remains uncertain until explicit reconciliation.
+        let mut command = Command::new("/usr/bin/setpriv");
         command
             .env_clear()
             .env("PATH", "/usr/sbin:/usr/bin:/bin")
             .current_dir(base)
             .args([
+                "--pdeathsig",
+                "KILL",
+                "/usr/bin/unshare",
                 "--user",
                 "--map-root-user",
                 "--mount",

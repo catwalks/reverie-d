@@ -1,0 +1,382 @@
+//! Every executable in these studies is a pinned local script. The "provider"
+//! is a disposable Unix socket returning 204. No inherited Codex login, public
+//! network, scheduler, or ordinary home participates.
+#![cfg(target_os = "linux")]
+
+use nix::sys::signal::{Signal, kill};
+use nix::unistd::Pid;
+use reverie_core::projection::revision;
+use serde_json::{Value, json};
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tempfile::TempDir;
+
+fn cli() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_reverie"));
+    c.env_remove("REVERIE_HOME")
+        .env("TEST_CREDENTIAL", "CANARY")
+        .arg("replay");
+    c
+}
+
+fn success(out: Output) -> Value {
+    assert!(out.status.success(), "{out:?}");
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn fails(out: Output, reason: &str) {
+    assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(err.contains(reason), "{err}");
+    assert!(!err.contains("CANARY"));
+}
+
+const PEER: &str = r#"#!/bin/sh
+set -eu
+test "$1" = exec
+test "$PWD" = /work
+test -z "${TEST_CREDENTIAL-}${OPENAI_API_KEY-}${REVERIE_HOME-}"
+test ! -e /state.db && test ! -e /work/../requests && test ! -e /home
+test ! -w /work && test ! -w released/past.md && test -w drafts && test -w notes
+test ! -e released/desk.md
+test "$(wc -l < /proc/net/dev)" = 3
+post() {
+    curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}' \
+         -H 'Authorization: CANARY' --data "{\"model\":\"$1\"}" http://127.0.0.1:8715/v1/"$2"
+}
+test "$(post unexpected responses)" = 403
+test "$(post offline-model other)" = 403
+test "$(post offline-model responses)" = 204
+while [ "$1" != --output-last-message ]; do shift; done
+output=$2
+data=$(cat)
+case "$data" in
+    *'CANARY'*|*'lease_id'*|*'proof_hash'*|*'example.invalid'*) exit 10 ;;
+    *'"spark_id"'*) test -r /choice.json ;;
+    *'Choose your own interests'*)
+        printf '%s\n' '---' 'id: sample' 'kind: concept' '---' 'Approved test question?' > drafts/sample.md
+        printf '%s\n' '[[sample]] CANARY' > notes/setup.md
+        echo ok > "$output"
+        exit 0 ;;
+    *) exit 11 ;;
+esac
+test "$(post offline-model responses)" = 429
+echo started > notes/started.md
+"#;
+
+struct Study {
+    base: TempDir,
+    path: PathBuf,
+    listener: UnixListener,
+    digest: String,
+}
+
+impl Study {
+    fn new(action: &str) -> Self {
+        let base = tempfile::tempdir().unwrap();
+        let path = base.path().join("study");
+        fs::create_dir(&path).unwrap();
+        for dir in [base.path(), &path] {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let socket = base.path().join("mock.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let script = format!("{PEER}\n{action}\n");
+        let program = base.path().join("offline-peer");
+        fs::write(&program, &script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let info = success(cli().arg("describe").output().unwrap());
+        let text=toml::to_string(&json!({
+            "study":path,"policy":"m7-v1","executable":program,"provider_socket":socket,
+            "executable_sha256":revision(&script),"build_sha256":info["build_sha256"],
+            "fixture_sha256":info["fixture_sha256"],"model":"offline-model","effort":"medium",
+            "cli_version":"stand-in","authorize_codex":true,"authorize_workspace_writes":true,
+            "retain_private_timeline":true,"reviewer":"operator","synthetic_mixed":true,
+            "max_requests":2,"authorized_from":now-60,"authorized_until":now+7200,"delete_by":now+86400
+        })).unwrap();
+        fs::write(path.join("approval.toml"), &text).unwrap();
+        Self {
+            base,
+            path,
+            listener,
+            digest: revision(&text),
+        }
+    }
+
+    fn command(&self, action: &str) -> Command {
+        let mut c = cli();
+        c.arg(action)
+            .arg("--study")
+            .arg(&self.path)
+            .env("REVERIE_HOME", self.base.path().join("ordinary"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if action == "supervise" {
+            c.args(["--approval", &self.digest]);
+        }
+        c
+    }
+    fn file(&self, name: &str) -> PathBuf {
+        self.path.join("run").join(name)
+    }
+    fn inspect(&self) -> Value {
+        success(self.command("inspect").output().unwrap())
+    }
+    fn dispose(&self) {
+        success(self.command("dispose").arg("--stopped").output().unwrap());
+        assert!(!self.path.join("run").exists());
+        assert!(!self.base.path().join("ordinary").exists());
+        assert!(self.path.join("approval.toml").exists() && self.path.join("consumed").exists());
+        assert!(self.base.path().join("offline-peer").exists());
+    }
+
+    fn serve(&self, count: usize) -> thread::JoinHandle<()> {
+        let fake = self.listener.try_clone().unwrap();
+        thread::spawn(move || {
+            let start = Instant::now();
+            for _ in 0..count {
+                let (mut stream, _) = loop {
+                    if let Ok(peer) = fake.accept() {
+                        break peer;
+                    }
+                    assert!(
+                        start.elapsed() < Duration::from_secs(20),
+                        "no offline request"
+                    );
+                    thread::sleep(Duration::from_millis(10));
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut headers = String::new();
+                while !headers.ends_with("\r\n\r\n") {
+                    assert_ne!(reader.read_line(&mut headers).unwrap(), 0);
+                }
+                assert!(headers.starts_with("POST /v1/responses HTTP/1.1"));
+                assert!(!headers.contains("CANARY"));
+                let message = br#"{"model":"offline-model"}"#;
+                let mut body = vec![0; message.len()];
+                reader.read_exact(&mut body).unwrap();
+                assert_eq!(body, message);
+                stream
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .unwrap();
+            }
+        })
+    }
+    fn launch(&self) -> Child {
+        let gateway = self.serve(2);
+        let mut child = self.command("supervise").spawn().unwrap();
+        let request = self.file("request-1.json");
+        wait_for(&mut child, &request);
+        let pins = fs::read(request).unwrap();
+        fs::write(self.file("response"), pins).unwrap();
+        fs::rename(self.file("response"), self.file("review-1.json")).unwrap();
+        wait_for(&mut child, &self.file("workspace/notes/started.md"));
+        gateway.join().unwrap();
+        assert_eq!(fs::read(self.file("requests")).unwrap(), b"++");
+        child
+    }
+}
+
+fn wait_for(child: &mut Child, path: &Path) {
+    let start = Instant::now();
+    while !path.exists() {
+        if child.try_wait().unwrap().is_some() {
+            let mut err = String::new();
+            child
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut err)
+                .unwrap();
+            panic!("peer exited early {err}");
+        }
+        if start.elapsed() >= Duration::from_secs(25) {
+            child.kill().unwrap();
+            panic!("stand-in timed out");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn changed_agreement_executable_or_missing_consent_refuses_before_use() {
+    let s = Study::new("exit 10");
+    let file = s.path.join("approval.toml");
+    let initial = fs::read_to_string(&file).unwrap();
+    fs::write(&file, format!("{initial}\n")).unwrap();
+    fails(
+        s.command("supervise").output().unwrap(),
+        "invalid_experiment_approval",
+    );
+    fs::write(&file, &initial).unwrap();
+    fs::write(s.base.path().join("offline-peer"), "echo CANARY").unwrap();
+    fails(
+        s.command("supervise").output().unwrap(),
+        "invalid_experiment_approval",
+    );
+    assert!(!s.path.join("consumed").exists());
+    assert!(!s.path.join("run").exists());
+    fails(
+        cli()
+            .arg("rehearse")
+            .arg("--stop-file")
+            .arg(file)
+            .output()
+            .unwrap(),
+        "operator_stop",
+    );
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn approval_is_single_use_and_review_is_an_independent_exact_revision() {
+    let s = Study::new("exit 10");
+    let gateway = s.serve(1);
+    let mut child = s.command("supervise").spawn().unwrap();
+    wait_for(&mut child, &s.file("request-1.json"));
+    gateway.join().unwrap();
+    fails(
+        s.command("supervise").output().unwrap(),
+        "approval_already_consumed",
+    );
+    fails(
+        s.command("dispose").arg("--stopped").output().unwrap(),
+        "daemon_already_running",
+    );
+    fs::write(s.file("review-1.json"), r#"{"sample":"wrong"}"#).unwrap();
+    fails(child.wait_with_output().unwrap(), "unreviewed_revision");
+    assert_eq!(fs::read(s.file("approved.json")).unwrap(), b"{}");
+    assert_eq!(s.inspect()["debits"], 0);
+    s.dispose();
+    fails(
+        s.command("supervise").output().unwrap(),
+        "approval_already_consumed",
+    );
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn stopped_malformed_or_failed_peer_preserves_one_debit() {
+    for (action, reason) in [
+        ("exit 17", "unsuccessful_exit"),
+        ("echo invalid > \"$output\"", "invalid_outcome"),
+    ] {
+        let s = Study::new(action);
+        let mut child = s.launch();
+        let start = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if let Ok(connection) = rusqlite::Connection::open_with_flags(
+                s.file("state.db"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            ) {
+                let receipts: rusqlite::Result<u64> =
+                    connection.query_row("SELECT count(*) FROM receipts", [], |r| r.get(0));
+                if receipts == Ok(2) {
+                    break;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(15));
+            thread::sleep(Duration::from_millis(40));
+        }
+        fs::write(s.file("STOP"), "").unwrap();
+        fails(child.wait_with_output().unwrap(), "operator_stop");
+        let status = s.inspect();
+        assert_eq!(status["debits"], 1);
+        assert_eq!(status["receipts"], 2);
+        let data = fs::read_to_string(s.file("report.json")).unwrap();
+        assert!(!data.contains("CANARY") && !data.contains("proof_hash"));
+        let report: Value = serde_json::from_str(&data).unwrap();
+        let wake = &report["decisions"]["wakes"][0];
+        assert_eq!(wake["status"], reason);
+        assert_eq!(wake["receipt"]["completion"], "no_feedback");
+        assert_eq!(wake["threshold_after"], 0.7);
+        s.dispose();
+    }
+}
+
+fn interrupted(s: &Study) {
+    let status = s.inspect();
+    assert_eq!(status["debits"], 1);
+    assert_eq!(status["receipts"], 1);
+    assert_eq!(status["uncertain"], true);
+    fails(
+        s.command("dispose").arg("--stopped").output().unwrap(),
+        "reconciliation_required",
+    );
+    fails(
+        s.command("reconcile")
+            .args(["1", "--stopped", "--no-feedback"])
+            .output()
+            .unwrap(),
+        "reconciliation_refused",
+    );
+    success(
+        s.command("reconcile")
+            .args(["2", "--stopped", "--no-feedback"])
+            .output()
+            .unwrap(),
+    );
+    let after = s.inspect();
+    assert_eq!(after["uncertain"], false);
+    assert_eq!(after["receipts"], 2);
+    assert_eq!(after["debits"], 1);
+    s.dispose();
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn operator_stop_and_supervisor_crash_fence_a_real_child_until_reconciliation() {
+    for crash in [false, true] {
+        let s = Study::new("sleep 1; touch notes/survived.md");
+        let mut child = s.launch();
+        if crash {
+            child.kill().unwrap();
+        } else {
+            fs::write(s.file("STOP"), "").unwrap();
+        }
+        let out = child.wait_with_output().unwrap();
+        assert!(!out.status.success());
+        thread::sleep(Duration::from_millis(1200));
+        assert!(!s.file("workspace/notes/survived.md").exists());
+        interrupted(&s);
+    }
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn expires_a_real_lease_while_the_experiment_clock_is_frozen() {
+    let s = Study::new("sleep 20");
+    let child = s.launch();
+    let pid = Pid::from_raw(child.id() as i32);
+    kill(pid, Signal::SIGSTOP).unwrap();
+    thread::sleep(Duration::from_millis(6500));
+    kill(pid, Signal::SIGCONT).unwrap();
+    fails(child.wait_with_output().unwrap(), "writer_uncertain");
+    assert_eq!(s.inspect()["last_virtual_utc"], 1893974460_u64);
+    interrupted(&s);
+}
+
+#[test]
+#[ignore = "full 180 second real timeout, requires unprivileged Linux namespaces"]
+fn a_real_invocation_timeout_is_independent_of_pacing_and_renewal() {
+    let s = Study::new("sleep 200");
+    let child = s.launch();
+    let start = Instant::now();
+    fails(child.wait_with_output().unwrap(), "timeout_uncertain");
+    assert!((178..190).contains(&start.elapsed().as_secs()));
+    interrupted(&s);
+}
