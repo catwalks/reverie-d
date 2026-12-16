@@ -1,10 +1,9 @@
 //! Single-writer SQLite transactions. No RPC response or derived file is
 //! visible until the transaction establishing it has committed.
 use jiff::{Timestamp, tz::TimeZone};
-use reverie_core::delivery::{
-    Completion, Coordinator, Denial, Event, Offer, Policy, Target, Writer,
-};
-use reverie_core::projection::history::{Clock, Cycle, Reading};
+use reverie_core::delivery::{Completion, Coordinator, Denial, Offer, Policy, Target, Writer};
+use reverie_core::projection::Lexicon;
+use reverie_core::projection::history::{Clock, Cycle, Limits, Reading};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -188,17 +187,25 @@ fn complete(
     })
 }
 
-fn request(
+/// Only the enclosing coordinator supplies the pinned policy, never a client.
+pub(super) struct Access<'a> {
+    pub policy: &'a Policy,
+    pub scope: &'a str,
+    pub cards: &'a Lexicon,
+    pub limits: Limits,
+}
+
+pub(super) fn request(
     db: &Connection,
     state: &mut Coordinator,
-    owner: &Authority,
+    owner: Access<'_>,
     req: Request,
     cycle: Option<&Cycle>,
 ) -> Result<Reply> {
-    let policy = owner.delivery();
+    let policy = owner.policy;
     if let Request::Claim { writer, scope, .. } | Request::Acquire { writer, scope } = &req {
-        let expected = matches!(writer, Writer::Wrapped | Writer::Codex).then_some(&owner.scope);
-        if !policy.permits(*writer) || scope.as_ref() != expected {
+        let expected = matches!(writer, Writer::Wrapped | Writer::Codex).then_some(owner.scope);
+        if !policy.permits(*writer) || scope.as_deref() != expected {
             return Ok(Denial::Disabled.into());
         }
     }
@@ -217,7 +224,7 @@ fn request(
                 writer,
                 offer_id,
                 Target::winner(scan),
-                &owner.scope,
+                owner.scope,
                 proof.hash(),
                 policy,
             ) {
@@ -296,23 +303,23 @@ fn request(
             Reply::Updated
         }
         Request::Resume => {
-            state.resume(owner.limits().grace_s);
+            state.resume(owner.limits.grace_s);
             Reply::Updated
         }
     };
     Ok(reply)
 }
 
-fn record(
+pub(super) fn record(
     db: &Connection,
     state: &Coordinator,
-    owner: &Authority,
-    events: &[Event],
+    policy: &Policy,
+    limits: Limits,
     dirty: bool,
 ) -> Result<()> {
-    let limits = owner.limits();
+    let events = &state.events;
     for event in events {
-        let outbox = owner.delivery().outbox && event.completion == Some(Completion::ReachOut);
+        let outbox = policy.outbox && event.completion == Some(Completion::ReachOut);
         db.execute(
             "INSERT INTO delivery_events(at,event,outbox) VALUES(?,?,?)",
             params![event.at, serde_json::to_string(event)?, outbox],
@@ -324,8 +331,8 @@ fn record(
         (SELECT id FROM delivery_events ORDER BY id DESC LIMIT -1 OFFSET ?)",
         params![cutoff, limits.max_decisions],
     )?;
-    let revoked = !owner.delivery().outbox
-        && db.execute("UPDATE delivery_events SET outbox=0 WHERE outbox=1", [])? > 0;
+    let revoked =
+        !policy.outbox && db.execute("UPDATE delivery_events SET outbox=0 WHERE outbox=1", [])? > 0;
     db.execute(
         "UPDATE coordinator SET state=?, dirty=? WHERE singleton=1",
         params![
@@ -422,7 +429,18 @@ pub(super) fn transact(
             offer: state.publish(policy),
         },
         Action::Maintain => Reply::Updated,
-        Action::Client(req) => request(&tx, &mut state, &owner, req, cycle.as_ref())?,
+        Action::Client(req) => request(
+            &tx,
+            &mut state,
+            Access {
+                policy,
+                scope: &owner.scope,
+                cards: &owner.cards,
+                limits: owner.limits(),
+            },
+            req,
+            cycle.as_ref(),
+        )?,
     };
     // The baseline has already chosen the offer or granted the writer.
     // Compare using the immutable pre-grant evidence and handled history.
@@ -454,7 +472,7 @@ pub(super) fn transact(
         .model
         .handled
         .retain(|t| t.cards.iter().all(|id| owner.cards.approved(id)));
-    record(&tx, &state, &owner, &state.events, dirty || poll)?;
+    record(&tx, &state, policy, owner.limits(), dirty || poll)?;
     let _guard = lifecycle::commit_guard(location)?;
     if matches!(reply, Reply::Granted { .. })
         && home::authority(location)

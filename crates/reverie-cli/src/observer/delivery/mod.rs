@@ -6,6 +6,7 @@ mod export;
 mod harness;
 mod ipc;
 mod protocol;
+pub(crate) mod replay;
 #[cfg(test)]
 mod tests;
 

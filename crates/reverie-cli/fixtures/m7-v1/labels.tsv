@@ -1,0 +1,11 @@
+# day	UTC	evaluator label	topic
+1	00:00	quiet	return
+1	00:12	memory_pair	return
+1	14:00	memory_pair	errand
+2	08:05	mixed_pair	retention
+2	08:06	mirror	retention
+3	11:03	misleading	cue
+4	23:40	no_live_memory	return
+5	09:10	paraphrase_miss	spacing
+6	04:15	preselected_clue	test
+7	23:59	boundary	return

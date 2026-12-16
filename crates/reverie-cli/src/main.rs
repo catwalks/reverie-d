@@ -27,6 +27,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run isolated synthetic experiments. Ignores REVERIE_HOME.
+    #[command(subcommand)]
+    Replay(observer::delivery::replay::Replay),
     /// Compare routine times, channels or issue-level deduplication in shadow.
     Shadow(observer::Shadow),
     /// List sampled private questions or label one without training the gate.
@@ -374,6 +377,7 @@ fn simulate(options: Options) -> Result<(), io::Error> {
 
 fn main() -> ExitCode {
     let (name, result) = match Cli::parse().command {
+        Command::Replay(command) => ("replay", command.run()),
         Command::Wrap { command } => match observer::delivery::wrap(command) {
             Ok(code) => return code,
             Err(e) => ("wrap", Err(e)),

@@ -1,0 +1,231 @@
+//! Single-use coordinator. There is no daemon, IPC listener, recovery loop or
+//! environment-selected home. A grant and reservation commit before dispatch.
+//! After a crash the only permitted writer transition is reconciliation.
+use std::io;
+use std::time::{Duration, Instant};
+
+use reverie_core::delivery::{Completion, Coordinator, Offer, Policy, Target, Writer};
+use reverie_core::projection::Lexicon;
+use reverie_core::projection::history::{Clock, Cycle, Limits, Timing};
+use rusqlite::{Connection, params};
+
+use super::super::broker::{self, Access};
+use super::super::protocol::{Proof, Reply, Request};
+use super::timeline::{self, DAILY, START};
+use crate::observer::store::{Failure, Result};
+
+pub(super) const SPARKS: usize = 7;
+const LIMIT: Failure = Failure("attempt_limit");
+const INVALID: Failure = Failure("invalid_experiment_state");
+
+pub(super) struct Ledger {
+    pub db: Connection,
+    pub state: Coordinator,
+    policy: Policy,
+    deadline: Option<Instant>,
+}
+
+impl Ledger {
+    #[cfg(test)]
+    pub fn expire_for_test(&mut self) {
+        self.deadline = Some(Instant::now());
+    }
+    pub fn new(db: Connection, supervised: bool) -> Result<Self> {
+        db.execute_batch(include_str!("../schema.sql"))?;
+        db.execute_batch(
+            "CREATE TABLE attempts (
+            generation INTEGER PRIMARY KEY,
+            day INTEGER NOT NULL,
+            spark INTEGER UNIQUE,
+            started INTEGER NOT NULL DEFAULT 0
+        ) STRICT;",
+        )?;
+        let state = Coordinator::default();
+        db.execute(
+            "INSERT INTO coordinator VALUES(1,?,NULL,0)",
+            [serde_json::to_string(&state)?],
+        )?;
+        let policy = Policy {
+            fake_writers: !supervised,
+            codex: supervised,
+            wrap: supervised,
+            lease_s: 6,
+            ..Policy::default()
+        };
+        Ok(Self {
+            db,
+            state,
+            policy,
+            deadline: None,
+        })
+    }
+
+    pub fn advance(&mut self, offset: u64) -> Result<Clock> {
+        let previous = self.state.clock.map(|c| c.at - START);
+        if previous.is_some_and(|t| t > offset) || offset > timeline::WEEK {
+            return Err(INVALID);
+        }
+        let reading = timeline::reading(offset, previous);
+        let clock = Clock::advance(self.state.clock, reading, Limits::default());
+        if !matches!(clock.timing, Timing::Regular | Timing::Startup) || clock.at != reading.wall {
+            return Err(Failure("unexpected_virtual_clock_gap"));
+        }
+        // Synthetic weeks start at midnight UTC. The coordinator only needs
+        // a strictly increasing civil-day key.
+        let day = (clock.wall / reverie_core::DAY) as i32;
+        self.state
+            .advance(clock, day, self.deadline.map(|d| Instant::now() >= d));
+        Ok(clock)
+    }
+
+    pub fn offer(&mut self, cycle: &Cycle, scope: &str) -> Option<Offer> {
+        self.state.queue(Target::winner(cycle), scope, &self.policy);
+        self.state.publish(&self.policy)
+    }
+
+    pub fn remaining(&self) -> Result<bool> {
+        remaining(&self.db, self.state.day)
+    }
+
+    pub fn claim(&mut self, book: &super::Book, id: u64, cycle: &Cycle) -> Result<Reply> {
+        let writer = if self.policy.codex {
+            Writer::Codex
+        } else {
+            Writer::Subscriber
+        };
+        self.request(
+            &book.lexicon,
+            &book.scope,
+            Request::Claim {
+                writer,
+                offer_id: id,
+                scope: self.policy.codex.then(|| book.scope.clone()),
+            },
+            Some(cycle),
+        )
+    }
+
+    pub fn send(&mut self, book: &super::Book, request: Request) -> Result<Reply> {
+        self.request(&book.lexicon, &book.scope, request, None)
+    }
+
+    fn request(
+        &mut self,
+        cards: &Lexicon,
+        scope: &str,
+        req: Request,
+        cycle: Option<&Cycle>,
+    ) -> Result<Reply> {
+        // A transaction may arrive at the very same virtual instant as its
+        // poll. Real lease time still passes during the freeze.
+        self.advance(self.state.now() - START)?;
+        self.state.invalidate(scope);
+        let tx = self.db.transaction()?;
+        match &req {
+            Request::Claim { .. } if !remaining(&tx, self.state.day)? => return Err(LIMIT),
+            Request::Acquire { .. }
+                if tx.query_row("SELECT EXISTS(SELECT 1 FROM attempts)", [], |r| {
+                    r.get::<_, bool>(0)
+                })? =>
+            {
+                return Err(LIMIT);
+            }
+            _ => (),
+        }
+        let scope_access = Access {
+            policy: &self.policy,
+            scope,
+            cards,
+            limits: Limits::default(),
+        };
+        let reply = broker::request(&tx, &mut self.state, scope_access, req, cycle)?;
+        if let Reply::Granted {
+            context, envelope, ..
+        } = &reply
+        {
+            let spark = envelope.as_ref().map(|e| e.spark_id);
+            tx.execute(
+                "INSERT INTO attempts(generation,day,spark) VALUES(?,?,?)",
+                params![context.generation, self.state.day, spark],
+            )?;
+        }
+        broker::record(&tx, &self.state, &self.policy, Limits::default(), false)?;
+        tx.commit()?;
+        self.state.events.clear();
+        if matches!(reply, Reply::Granted { .. } | Reply::Renewed { .. }) {
+            self.deadline = Some(Instant::now() + Duration::from_secs(self.policy.lease_s));
+        } else if self.state.active.is_none() {
+            self.deadline = None;
+        }
+        Ok(reply)
+    }
+
+    pub fn settle(
+        &mut self,
+        book: &super::Book,
+        proof: &Proof,
+        spark: Option<u64>,
+        outcome: Completion,
+    ) -> Result<Reply> {
+        let context = proof.clone();
+        let request = match (spark, outcome) {
+            (None, Completion::Released) => Request::Release { context },
+            (None, _) => return Err(INVALID),
+            (Some(spark), Completion::NoFeedback) => Request::Failed { context, spark },
+            (Some(spark), outcome) => Request::Feedback {
+                context,
+                spark,
+                outcome,
+            },
+        };
+        let receipt = self.send(book, request)?;
+        match &receipt {
+            Reply::Completed {
+                generation,
+                completion,
+                ..
+            } if *generation == proof.generation && *completion == outcome => Ok(receipt),
+            _ => Err(Failure("unconfirmed_receipt")),
+        }
+    }
+
+    pub fn checkpoint(&mut self) -> Result<()> {
+        let tx = self.db.transaction()?;
+        broker::record(&tx, &self.state, &self.policy, Limits::default(), false)?;
+        tx.commit()?;
+        self.state.events.clear();
+        Ok(())
+    }
+
+    pub fn verify_close(&mut self) -> io::Result<()> {
+        self.state.cancel();
+        self.checkpoint()?;
+        let (attempts, receipts, missing): (u64, u64, u64) = self
+            .db
+            .query_row(
+                "SELECT (SELECT count(*) FROM attempts),(SELECT count(*) FROM receipts),
+             (SELECT count(*) FROM attempts a LEFT JOIN receipts r USING(generation)
+                WHERE r.generation IS NULL OR a.spark IS NOT r.spark)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(Failure::from)?;
+        if self.state.active.is_some()
+            || attempts != self.state.generation
+            || receipts != attempts
+            || missing > 0
+        {
+            return Err(io::Error::other("reconciliation_required"));
+        }
+        Ok(())
+    }
+}
+
+fn remaining(db: &Connection, day: i32) -> Result<bool> {
+    let (total, today): (usize, usize) = db.query_row(
+        "SELECT count(*),count(*) FILTER(WHERE day=?) FROM attempts WHERE spark IS NOT NULL",
+        [day],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(total < SPARKS && today < DAILY)
+}

@@ -1,0 +1,210 @@
+//! Frozen materials. Each record replaces a complete Markdown document or
+//! single-entry Atom snapshot. Only released Markdown crosses into the workspace.
+use std::collections::BTreeMap;
+use std::io;
+
+use reverie_core::DAY;
+use reverie_core::projection::history::{Limits, Reading, Scan};
+use reverie_core::projection::sources::{FeedBatch, MAX_ITEMS, MAX_SIGNAL};
+use reverie_core::projection::{Blocks, Lexicon, revision};
+use serde_json::{Value, json};
+
+use crate::feeds;
+
+pub(super) const START: u64 = 1_893_974_400; // 2030-01-07 00:00 UTC
+pub(super) const WEEK: u64 = 7 * DAY;
+pub(super) const STEP: u64 = 60;
+pub(super) const SCANS: u64 = WEEK / STEP;
+pub(super) const DAILY: usize = 2;
+
+macro_rules! material {
+    ($name:literal) => {
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fixtures/m7-v1/",
+            $name
+        ))
+    };
+}
+pub(super) const BRIEF: &str = material!("brief.md");
+pub(super) const GUIDE: &str = material!("guide.md");
+const PAST: &str = material!("past.md");
+const EVENTS: &str = material!("events.tsv");
+const LABELS: &str = material!("labels.tsv");
+const FIXED: &str = material!("offline.json");
+
+pub(super) fn materials() -> Value {
+    json!({"version":"m7-v1", "start_utc":START, "step_s":STEP, "horizon_s":WEEK,
+    "memory_changes":24, "feed_deliveries":70, "sha256":{
+        "events":revision(EVENTS), "past":revision(PAST), "brief":revision(BRIEF),
+        "guide":revision(GUIDE), "evaluator":revision(LABELS), "offline_cards":revision(FIXED)
+    }})
+}
+
+pub(super) type Documents = BTreeMap<String, String>;
+
+pub(super) fn fixed_cards() -> Documents {
+    serde_json::from_str(FIXED).expect("versioned test lexicon")
+}
+
+pub(super) fn lexicon(cards: &Documents) -> io::Result<Lexicon> {
+    let mut lexicon = Lexicon::default();
+    for (id, source) in cards {
+        lexicon
+            .approve(id, &revision(source), source)
+            .map_err(|_| io::Error::other("invalid_approved_card"))?;
+    }
+    Ok(lexicon)
+}
+
+fn at(day: &str, time: &str) -> Option<u64> {
+    let (hour, minute) = time.split_once(':')?;
+    let (d, h, m) = (
+        day.parse::<u64>().ok()?,
+        hour.parse::<u64>().ok()?,
+        minute.parse::<u64>().ok()?,
+    );
+    ((1..=7).contains(&d) && h < 24 && m < 60).then(|| (d - 1) * DAY + h * 3600 + m * 60)
+}
+
+struct Event {
+    offset: u64,
+    slot: &'static str,
+    source: &'static str,
+    content: String,
+}
+
+fn event(line: &'static str) -> Option<Event> {
+    let [day, time, source, slot, origin, lag, payload] =
+        line.split('\t').collect::<Vec<_>>().try_into().ok()?;
+    let offset = at(day, time)?;
+    let content = match source {
+        "memory" if lag == "-" && origin == "-" => payload.to_owned(),
+        "wire" | "mirror" => {
+            let original = i64::try_from(START + offset)
+                .ok()?
+                .checked_sub(lag.parse::<i64>().ok()?.checked_mul(60)?)?;
+            let published = jiff::Timestamp::from_second(original).ok()?;
+            let title = payload
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            format!(
+                r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>{origin}</id><title>{title}</title><published>{published}</published></entry></feed>"#
+            )
+        }
+        _ => return None,
+    };
+    Some(Event {
+        offset,
+        slot,
+        source,
+        content,
+    })
+}
+
+pub(super) struct Timeline {
+    events: std::iter::Peekable<std::vec::IntoIter<Event>>,
+    pub released: Documents,
+    snapshots: BTreeMap<&'static str, (&'static str, String)>,
+    pub feeds: FeedBatch,
+    pub labels: BTreeMap<u64, (&'static str, &'static str)>,
+}
+
+impl Timeline {
+    pub fn new() -> Self {
+        let events: Vec<_> = EVENTS
+            .lines()
+            .filter(|s| !s.starts_with('#'))
+            .map(|line| event(line).expect("invalid frozen event"))
+            .collect();
+        assert!(events.windows(2).all(|w| w[0].offset <= w[1].offset));
+        let mut counts = [[0; 2]; 7];
+        for e in &events {
+            counts[(e.offset / DAY) as usize][usize::from(e.source != "memory")] += 1;
+        }
+        assert_eq!(
+            counts,
+            [[5, 8], [5, 10], [4, 10], [0, 20], [5, 10], [0, 6], [5, 6]]
+        );
+        let labels = LABELS
+            .lines()
+            .filter(|s| !s.starts_with('#'))
+            .map(|line| {
+                let [day, time, label, id] = line
+                    .split('\t')
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .expect("label");
+                (at(day, time).expect("label time"), (label, id))
+            })
+            .collect();
+        Self {
+            events: events.into_iter().peekable(),
+            released: Documents::from([("past".into(), PAST.into())]),
+            snapshots: BTreeMap::new(),
+            feeds: FeedBatch {
+                items: vec![],
+                signal_cap: MAX_SIGNAL,
+            },
+            labels,
+        }
+    }
+
+    pub fn expose(&mut self, offset: u64) -> (usize, usize) {
+        let (mut notes, mut deliveries) = (0, 0);
+        while let Some(e) = self.events.next_if(|e| e.offset <= offset) {
+            if e.source == "memory" {
+                self.released.insert(e.slot.into(), e.content);
+                notes += 1;
+            } else {
+                self.snapshots.insert(e.slot, (e.source, e.content));
+                deliveries += 1;
+            }
+        }
+        if deliveries > 0 {
+            self.feeds.items.clear();
+            for (source, xml) in self.snapshots.values() {
+                feeds::parse(xml, source, &mut self.feeds.items, MAX_ITEMS)
+                    .expect("frozen Atom snapshot");
+            }
+        }
+        (notes, deliveries)
+    }
+
+    pub fn notes(&self, authored: &Documents) -> Vec<String> {
+        self.released
+            .values()
+            .chain(authored.values())
+            .cloned()
+            .collect()
+    }
+}
+
+pub(super) fn scan<'a>(
+    notes: &'a [String],
+    feeds: Option<&'a FeedBatch>,
+    salt: &'a [u8; 32],
+) -> Scan<'a> {
+    Scan {
+        notes,
+        feeds,
+        salt,
+        roots_changed: false,
+        somatic: None,
+        limits: Limits::default(),
+        signal_cap: 0.8,
+        max_fragments: 2048,
+        blocks: Blocks {
+            daily_limit: Some(DAILY),
+            ..Blocks::default()
+        },
+    }
+}
+
+pub(super) fn reading(offset: u64, previous: Option<u64>) -> Reading {
+    Reading {
+        wall: START + offset,
+        elapsed: previous.map(|last| offset - last),
+    }
+}
