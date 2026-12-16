@@ -50,6 +50,15 @@ post() {
     curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}' \
          -H 'Authorization: CANARY' --data "{\"model\":\"$1\"}" http://127.0.0.1:8715/v1/"$2"
 }
+extra() {
+    curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}' \
+        --data "$1" http://127.0.0.1:8715/v1/responses
+}
+test "$(extra '{"model":"other","model":"offline-model"}')" = 400
+test "$(extra '{"model":"offline-model","background":true}')" = 403
+test "$(extra '{"model":"offline-model","store":true}')" = 403
+test "$(extra '{"model":"offline-model","reasoning":{"effort":"high"}}')" = 403
+test "$(extra '{"model":"offline-model","tools":[{"type":"web_search"}]}')" = 403
 test "$(post unexpected responses)" = 403
 test "$(post offline-model other)" = 403
 test "$(post offline-model responses)" = 204
@@ -304,6 +313,8 @@ fn stopped_malformed_or_failed_peer_preserves_one_debit() {
         assert_eq!(report["stop"], reason);
         let wake = &report["decisions"]["wakes"][0];
         assert_eq!(wake["status"], reason);
+        assert_eq!(wake["unapplied_changes"]["notes_changed"], 1);
+        assert_eq!(wake["unapplied_changes"]["activated"], false);
         assert_eq!(wake["receipt"]["completion"], "no_feedback");
         assert_eq!(wake["threshold_after"], 0.7);
         s.dispose();
@@ -474,4 +485,61 @@ fn withdrawal_halts_dispatch_and_does_not_prevent_private_disposal() {
     success(study.command("dispose").arg("--stopped").output().unwrap());
     assert!(!study.path.join("run").exists());
     assert!(study.path.join("consumed").exists());
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn a_valid_spark_can_change_notes_but_a_rejected_revision_and_request_limit_hold() {
+    let s = Study::new(
+        r#"
+printf '%s\n' '---' 'id: sample' 'kind: concept' '---' 'Changed wording?' > drafts/sample.md
+printf '%s\n' '- [ ] What changed?' > notes/question.md
+printf '%s\n' '{"outcome":"explore","seconds":0}' > "$output"
+"#,
+    );
+    let mut child = s.launch();
+    wait_for(&mut child, &s.file("request-2.json"));
+    let initial = fs::read(s.file("approved.json")).unwrap();
+    let actual: Value =
+        serde_json::from_slice(&fs::read(s.file("envelope-2.json")).unwrap()).unwrap();
+    assert_eq!(actual["cards"][0]["card_text"], "Approved test question?");
+    fs::write(s.file("response"), "{}").unwrap();
+    fs::rename(s.file("response"), s.file("review-2.json")).unwrap();
+    let start = Instant::now();
+    loop {
+        if let Ok(db) = rusqlite::Connection::open_with_flags(
+            s.file("state.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ) {
+            let done:rusqlite::Result<bool>=db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM timeline WHERE at>=1893974580 AND json_extract(data,'$.dispatch_enabled')=0)",
+                [],|r|r.get(0));
+            if done == Ok(true) {
+                break;
+            }
+        }
+        assert!(start.elapsed() < Duration::from_secs(8));
+        thread::sleep(Duration::from_millis(40));
+    }
+    fs::write(s.file("STOP"), "").unwrap();
+    fails(child.wait_with_output().unwrap(), "operator_stop");
+    let report: Value = serde_json::from_slice(&fs::read(s.file("report.json")).unwrap()).unwrap();
+    assert_eq!(report["sessions"][1]["notes"]["new_questions"], 1);
+    assert_eq!(report["sessions"][1]["approved"], json!({}));
+    assert_eq!(fs::read(s.file("approved.json")).unwrap(), initial);
+    assert_eq!(
+        report["decisions"]["observation_only"][0]["reason"],
+        "request_cap"
+    );
+    assert_eq!(report["decisions"]["accepted_feedback"], 1);
+    assert_eq!(report["decisions"]["wakes"][0]["envelope"], actual);
+    assert!(
+        report["decisions"]["wakes"][0]["next_scan"]["threshold"]
+            .as_f64()
+            .unwrap()
+            < 0.7
+    );
+    assert_eq!(report["settings"]["requests"], 2);
+    assert_eq!(s.inspect()["uncertain"], false);
+    s.dispose();
 }

@@ -71,6 +71,15 @@ impl Snapshot {
         })
     }
 
+    pub fn stopped_changes(&self, root: &Location) -> io::Result<Value> {
+        let next = Self::read(root)?;
+        Ok(
+            json!({"notes_changed":changes(&self.notes,&next.notes).count(),
+            "drafts_changed":changes(&self.drafts,&next.drafts).count(),
+            "activated":false}),
+        )
+    }
+
     pub fn proposed(&self, next: &Self, book: &Book) -> Documents {
         changes(&self.drafts, &next.drafts)
             .filter_map(|id| {

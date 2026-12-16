@@ -83,7 +83,7 @@ impl Invocation {
         let provider = match adapter {
             Adapter::Offline(script) => {
                 file.write_all(script.as_bytes())?;
-                serde_json::json!({"model":model,"socket":null})
+                serde_json::json!({"model":model,"effort":effort,"socket":null})
             }
             Adapter::Approved {
                 path,
@@ -98,7 +98,7 @@ impl Invocation {
                 if digest(path, &mut file)? != sha256 {
                     return Err(io::Error::other("executable_changed"));
                 }
-                serde_json::json!({"model":model,"socket":socket,"limit":limit,"from":from,
+                serde_json::json!({"model":model,"effort":effort,"socket":socket,"limit":limit,"from":from,
                     "expires":expires,"socket_id":socket_id,"approval":approval})
             }
         };

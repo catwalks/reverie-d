@@ -37,6 +37,21 @@ def permitted():
     )
 
 
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate field")
+    return obj
+
+
+def local_tool(tool):
+    if not isinstance(tool, dict):
+        return False
+    if tool.get("type") == "namespace":
+        return all(local_tool(item) for item in tool.get("tools", []))
+    return tool.get("type") in ("function", "custom")
+
+
 class Endpoint(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -50,15 +65,20 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
         if not 0 < size <= 16 * 1024 * 1024:
             return self.send_error(413)
         data = self.rfile.read(size)
-        request = json.loads(data)
-        if (
-            len(data) != size
-            or request.get("model") != settings["model"]
-            or any(t.get("type") not in ("function", "custom", "namespace")
-                   for t in request.get("tools", []))
-            or not permitted()
-        ):
-            return self.send_error(403)
+        try:
+            request = json.loads(data.decode("utf-8"), object_pairs_hook=unique)
+            if (
+                len(data) != size
+                or request.get("model") != settings["model"]
+                or request.get("reasoning", {}).get("effort", settings["effort"]) != settings["effort"]
+                or request.get("background")
+                or request.get("store")
+                or not all(local_tool(tool) for tool in request.get("tools", []))
+                or not permitted()
+            ):
+                return self.send_error(403)
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            return self.send_error(400)
         if settings["socket"] is None:
             # A rehearsal never opens a provider socket.
             self.send_response(204)

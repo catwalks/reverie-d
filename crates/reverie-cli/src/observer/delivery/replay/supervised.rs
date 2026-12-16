@@ -24,7 +24,6 @@ struct Supervisor {
     root: Location,
     timer: Timer,
     review: Review,
-    stand_in: &'static str,
     approval: Option<Approval>,
     stop_file: Option<PathBuf>,
     started: u64,
@@ -47,7 +46,6 @@ pub(super) fn rehearse(
         root,
         timer: Timer::new(seconds.map(Duration::from_secs), None),
         review: Review::default(),
-        stand_in: STAND_IN,
         approval: None,
         stop_file,
         started: 0,
@@ -73,7 +71,6 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
         root,
         timer,
         review: Review::default(),
-        stand_in: STAND_IN,
         approval: Some(approval),
         stop_file: None,
         started: 0,
@@ -193,7 +190,10 @@ impl Supervisor {
         );
         let accounting = super::ledger::accounting(&run.ledger.db)?;
         let last_scan = run.report.scans.checked_sub(1).map(|n| n * timeline::STEP);
-        let decisions = run.report.finish();
+        let mut decisions = run.report.finish();
+        if result.is_err() {
+            decisions["virtual_seconds"] = json!(run.ledger.state.now() - timeline::START);
+        }
         if result.is_ok()
             && (decisions["grants"] != accounting["debits"]
                 || accounting["processes_started"] != self.started)
@@ -202,6 +202,11 @@ impl Supervisor {
         }
         let mut report = json!({"materials":timeline::materials(),"mode":"stand_in","mixed":mixed,
             "accounting":accounting, "stop":stop,"last_scheduled_scan":last_scan,
+            "initial_lexicon_sha256":self.review.sessions.first().map(|s|&s["active_sha256"]),
+            "later_scan_after_feedback":decisions["wakes"].as_array().is_some_and(|rows|
+                rows.iter().any(|r|r["feedback_accepted"] == true && r["next_scan"].is_object())),
+            "post_setup_edit_changed_winner":self.review.reuse.iter().any(|r|r["winner_changed"]==true),
+            "same_question_pursued":"requires_review",
             "limits":{"seconds":3600,"invocation":180,"daily":timeline::DAILY,"sparks":super::ledger::SPARKS},
             "launches":self.started,"sessions":self.review.sessions,"reuse":self.review.reuse,
             "complete":result.is_ok(),"last_virtual":run.ledger.state.now()-timeline::START,
@@ -299,6 +304,15 @@ impl Supervisor {
                     let (outcome, status) =
                         self.invoke(run, &grant.proof, Some(&grant.envelope))?;
                     grant.row["status"] = json!(status);
+                    if outcome == Completion::NoFeedback {
+                        // A definitely stopped peer can still have written
+                        // files. Record counts but never activate its work.
+                        grant.row["unapplied_changes"] = self
+                            .review
+                            .snapshot
+                            .stopped_changes(&self.root)
+                            .unwrap_or(json!("unknown"));
+                    }
                     run.settle(grant, outcome, self.approval.is_none())?;
                     self.log(run, json!({"settled":run.report.wakes.last()}))?;
                     if outcome == Completion::NoFeedback {
@@ -360,6 +374,7 @@ impl Supervisor {
                 }
             }
         };
+        self.control()?;
         self.review
             .apply(&self.root, run, next, accepted, initial)?;
         self.log(run, json!({"review":self.review.sessions.last()}))
@@ -377,7 +392,7 @@ impl Supervisor {
                 a.policy.model.as_str(),
                 a.policy.effort.as_str(),
             ),
-            None => (Adapter::Offline(self.stand_in), "offline-model", "medium"),
+            None => (Adapter::Offline(STAND_IN), "offline-model", "medium"),
         };
         let invocation = Invocation::prepare(self.root.path(), adapter, model, effort, envelope)?;
         let (command, scratch) = invocation.into_parts();
