@@ -1,5 +1,6 @@
 //! Real deadlines are independent of all virtual readings. A pause simply
 //! consumes real time. Redistribute the remaining interval after each pause.
+use std::cell::Cell;
 use std::io;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -12,7 +13,9 @@ pub(super) const HEARTBEAT: Duration = Duration::from_millis(40);
 
 pub(super) struct Timer {
     started: Instant,
-    calendar: SystemTime,
+    calendar: Cell<SystemTime>,
+    #[cfg(target_os = "linux")]
+    boot: Option<Duration>,
     end: Instant,
     pace_end: Option<Instant>,
     expires: Option<u64>,
@@ -31,7 +34,12 @@ impl Timer {
         let end = started + HOUR;
         Self {
             started,
-            calendar: SystemTime::now(),
+            calendar: Cell::new(SystemTime::now()),
+            #[cfg(target_os = "linux")]
+            boot: nix::time::ClockId::CLOCK_BOOTTIME
+                .now()
+                .ok()
+                .map(Duration::from),
             end,
             pace_end: pace.map(|p| (started + p).min(end - SHUTDOWN - Duration::from_secs(2))),
             expires,
@@ -42,18 +50,36 @@ impl Timer {
         self.started.elapsed()
     }
 
+    // Charge elapsed time even across a backwards UTC adjustment. A forward
+    // adjustment can shorten permission permanently but never advances replay.
+    fn calendar_at(&self, wall: SystemTime, elapsed: Duration) -> io::Result<u64> {
+        let time = wall.max(self.calendar.get() + elapsed);
+        self.calendar.set(time - elapsed);
+        time.duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .map_err(|_| io::Error::other("invalid_real_clock"))
+    }
+
     pub fn check(&self) -> io::Result<()> {
-        // A suspend or adjustment cannot enlarge either window. Require a
-        // fresh experiment after an unexplained discontinuity in real time.
-        let wall = self
-            .calendar
-            .elapsed()
-            .map_err(|_| io::Error::other("real_clock_changed"))?;
-        if wall.abs_diff(self.elapsed()) > Duration::from_secs(2) {
-            return Err(io::Error::other("real_clock_changed"));
+        // Use a second elapsed clock to detect suspension. UTC can be stepped
+        // by the host even when both elapsed clocks and every lease are sound.
+        #[cfg(target_os = "linux")]
+        {
+            let now = Duration::from(
+                nix::time::ClockId::CLOCK_BOOTTIME
+                    .now()
+                    .map_err(io::Error::other)?,
+            );
+            let boot_elapsed = self
+                .boot
+                .and_then(|start| now.checked_sub(start))
+                .ok_or_else(|| io::Error::other("invalid_elapsed_clock"))?;
+            if boot_elapsed.abs_diff(self.elapsed()) > Duration::from_secs(1) {
+                return Err(io::Error::other("elapsed_clock_gap"));
+            }
         }
         if let Some(expires) = self.expires
-            && unix_now()? >= expires
+            && self.calendar_at(SystemTime::now(), self.elapsed())? >= expires
         {
             return Err(io::Error::other("authorization_expired"));
         }
@@ -68,7 +94,11 @@ impl Timer {
         let reserve = INVOCATION + SHUTDOWN;
         Ok(Instant::now() + reserve <= self.end
             && match self.expires {
-                Some(expires) => unix_now()?.saturating_add(reserve.as_secs()) < expires,
+                Some(expires) => {
+                    self.calendar_at(SystemTime::now(), self.elapsed())?
+                        .saturating_add(reserve.as_secs())
+                        < expires
+                }
                 None => true,
             })
     }
@@ -99,6 +129,35 @@ impl Timer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calendar_corrections_only_shorten_authority() {
+        let timer = Timer::new(None, None);
+        let anchor = UNIX_EPOCH + Duration::from_secs(1000);
+        timer.calendar.set(anchor);
+        assert_eq!(
+            timer
+                .calendar_at(anchor - Duration::from_secs(10), Duration::from_secs(30))
+                .unwrap(),
+            1030
+        );
+        assert_eq!(
+            timer
+                .calendar_at(anchor + Duration::from_secs(42), Duration::from_secs(32))
+                .unwrap(),
+            1042
+        );
+        assert_eq!(
+            timer.calendar_at(anchor, Duration::from_secs(35)).unwrap(),
+            1045
+        );
+        #[cfg(target_os = "linux")]
+        {
+            let mut timer = timer;
+            timer.boot = Some(Duration::ZERO);
+            assert!(timer.check().is_err());
+        }
+    }
+
     #[test]
     fn independent_real_deadlines_and_stop_during_pause() {
         let mut fast = Timer::new(Some(Duration::from_secs(1)), None);

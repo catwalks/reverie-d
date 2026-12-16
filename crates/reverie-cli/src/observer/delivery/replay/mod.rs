@@ -1,23 +1,32 @@
 //! One experiment per invocation. Never select a normal home or accept clock
 //! readings, source files, commands or arbitrary events from a participant.
+#[cfg(target_os = "linux")]
+mod approval;
+#[cfg(any(test, target_os = "linux"))]
 mod clock;
+#[cfg(target_os = "linux")]
+mod isolation;
 mod ledger;
 mod report;
+#[cfg(target_os = "linux")]
+mod review;
+#[cfg(target_os = "linux")]
+mod supervised;
 #[cfg(test)]
 mod tests;
 mod timeline;
 
 use clap::Subcommand;
-use reverie_core::delivery::{Completion, Frame, Target};
+use reverie_core::delivery::{Completion, Frame, Offer, Target};
 use reverie_core::projection::history::{Clock, Cycle, History};
-use reverie_core::projection::{Lexicon, revision};
+use reverie_core::projection::{Envelope, Lexicon, revision};
 use reverie_core::{Channel, DAY, Reason};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::io;
 use std::time::Instant;
 
-use super::protocol::Reply;
+use super::protocol::{Proof, Reply};
 use crate::observer::store::Failure;
 use ledger::Ledger;
 use report::Summary;
@@ -25,6 +34,31 @@ use timeline::{Documents, SCANS, STEP, Timeline, WEEK};
 
 #[derive(Subcommand)]
 pub(crate) enum Replay {
+    /// Print build, policy and fixture identifiers without opening a study.
+    #[cfg(target_os = "linux")]
+    Describe,
+    /// Start one paid, separately approved Codex study. Requires a pinned owner document.
+    #[cfg(target_os = "linux")]
+    Supervise {
+        #[arg(long)]
+        study: std::path::PathBuf,
+        /// SHA-256 of the separately approved approval.toml.
+        #[arg(long)]
+        approval: String,
+    },
+    /// Supervise only the built-in, network-isolated stand-in (Linux).
+    #[cfg(target_os = "linux")]
+    Rehearse {
+        /// Permit synthetic feed support in this disposable run.
+        #[arg(long)]
+        mixed: bool,
+        /// Spread the week over this many real seconds. Omit for immediate replay.
+        #[arg(long,value_parser=clap::value_parser!(u64).range(1..=3600))]
+        pace_seconds: Option<u64>,
+        /// Halt if this operator-controlled marker appears.
+        #[arg(long)]
+        stop_file: Option<std::path::PathBuf>,
+    },
     /// Compare paired observation and scripted delivery with no process launches.
     Check {
         /// Authorize an additional fake-writer run with synthetic feeds.
@@ -40,6 +74,16 @@ impl Replay {
     pub fn run(self) -> io::Result<()> {
         let start = Instant::now();
         let result = match self {
+            #[cfg(target_os = "linux")]
+            Self::Describe => approval::describe(),
+            #[cfg(target_os = "linux")]
+            Self::Supervise { study, approval } => supervised::live(&study, approval),
+            #[cfg(target_os = "linux")]
+            Self::Rehearse {
+                mixed,
+                pace_seconds,
+                stop_file,
+            } => supervised::rehearse(mixed, pace_seconds, stop_file),
             Self::Check { mixed, trace } => check(mixed, trace),
         };
         eprintln!("cost replay: {} ms elapsed", start.elapsed().as_millis());
@@ -63,6 +107,7 @@ struct Book {
     lexicon: Lexicon,
     scope: String,
     notes: Documents,
+    #[cfg(target_os = "linux")]
     cards: Documents,
 }
 
@@ -74,9 +119,23 @@ impl Book {
             lexicon,
             scope,
             notes: Documents::new(),
+            #[cfg(target_os = "linux")]
             cards,
         })
     }
+}
+
+struct Poll {
+    cycle: Cycle,
+    offer: Option<Offer>,
+    enabled: bool,
+    repeated: bool,
+}
+
+struct Grant {
+    proof: Proof,
+    envelope: Box<Envelope>,
+    row: Value,
 }
 
 struct Run {
@@ -122,52 +181,84 @@ impl Run {
         Ok(self.report.finish())
     }
 
-    fn step(&mut self, offset: u64) -> io::Result<()> {
+    fn poll(&mut self, offset: u64, permitted: bool) -> io::Result<Poll> {
         let clock = self.ledger.advance(offset)?;
         let arrivals = self.timeline.expose(offset);
         let frame = self.ledger.state.frame();
         let cycle = self.evaluate(clock, &frame)?;
         let offer = self.ledger.offer(&cycle, &self.book.scope);
         let repeated = self.book.lexicon.issue_shadow(&cycle, &frame).is_some();
-        let available = self.ledger.remaining()?;
+        let enabled = permitted && self.ledger.remaining()?;
         self.report
-            .scan(&cycle, offer, arrivals, frame.spent, repeated, available)?;
-        if let Some(offer) = offer
-            && available
+            .scan(&cycle, offer, arrivals, frame.spent, repeated, enabled)?;
+        self.ledger.checkpoint()?;
+        Ok(Poll {
+            cycle,
+            offer,
+            enabled,
+            repeated,
+        })
+    }
+
+    fn claim(&mut self, poll: &Poll) -> io::Result<Option<Grant>> {
+        let Some(offer) = poll.offer.filter(|_| poll.enabled) else {
+            return Ok(None);
+        };
+        let offset = poll.cycle.summary.clock.at - timeline::START;
+        let frozen = self.ledger.advance(offset)?;
+        let frame = self.ledger.state.frame();
+        let claim = self.evaluate(frozen, &frame)?;
+        let granted = self.ledger.claim(&self.book, offer.offer_id, &claim)?;
+        let Reply::Granted {
+            context,
+            envelope: Some(envelope),
+            ..
+        } = granted
+        else {
+            return Err(io::Error::other("claim_rejected"));
+        };
+        if self.ledger.state.model.spent != frame.spent + 1
+            || Target::winner(&claim) != Target::winner(&poll.cycle)
+            || !envelope.refs.iter().any(|r| r.channel == "memory")
         {
-            let frozen = self.ledger.advance(offset)?;
-            let claim = self.evaluate(frozen, &frame)?;
-            let granted = self.ledger.claim(&self.book, offer.offer_id, &claim)?;
-            let Reply::Granted {
-                context,
-                envelope: Some(envelope),
-                ..
-            } = granted
-            else {
-                return Err(io::Error::other("claim_rejected"));
-            };
-            if self.ledger.state.model.spent != frame.spent + 1
-                || Target::winner(&claim) != Target::winner(&cycle)
-                || !envelope.refs.iter().any(|r| r.channel == "memory")
-            {
-                return Err(io::Error::other("inconsistent_grant"));
-            }
-            let outcome = script(self.report.wakes.len());
-            let receipt =
-                self.ledger
-                    .settle(&self.book, &context, Some(envelope.spark_id), outcome)?;
-            // The retry is intentional. It must neither acquire nor learn again.
-            let retry =
-                self.ledger
-                    .settle(&self.book, &context, Some(envelope.spark_id), outcome)?;
-            if serde_json::to_value(&receipt)? != serde_json::to_value(&retry)? {
+            return Err(io::Error::other("inconsistent_grant"));
+        }
+        let row = json!({"at":offset,"offer":offer.offer_id,"generation":context.generation,
+            "envelope":envelope,"debit":1,"spent_today":self.ledger.state.model.spent,
+            "same_issue":poll.repeated});
+        Ok(Some(Grant {
+            proof: context,
+            envelope,
+            row,
+        }))
+    }
+
+    fn settle(&mut self, mut grant: Grant, outcome: Completion, retry: bool) -> io::Result<()> {
+        let spark = Some(grant.envelope.spark_id);
+        let receipt = self
+            .ledger
+            .settle(&self.book, &grant.proof, spark, outcome)?;
+        if retry {
+            // Intentional offline retry must neither acquire nor learn again.
+            let second = self
+                .ledger
+                .settle(&self.book, &grant.proof, spark, outcome)?;
+            if serde_json::to_value(&receipt)? != serde_json::to_value(&second)? {
                 return Err(io::Error::other("receipt_mismatch"));
             }
-            self.report.wakes.push(json!({"at":offset,"offer":offer.offer_id,"generation":context.generation,
-                "envelope":envelope,"debit":1,"spent_today":self.ledger.state.model.spent,"receipt":receipt,
-                "threshold_after":self.ledger.state.model.threshold,"same_issue":repeated,"duplicate_receipt":true}));
         }
-        self.ledger.checkpoint()?;
+        grant.row["receipt"] = json!(receipt);
+        grant.row["threshold_after"] = json!(self.ledger.state.model.threshold);
+        grant.row["duplicate_receipt"] = json!(retry);
+        self.report.wakes.push(grant.row);
+        Ok(())
+    }
+
+    fn step(&mut self, offset: u64) -> io::Result<()> {
+        let poll = self.poll(offset, true)?;
+        if let Some(grant) = self.claim(&poll)? {
+            self.settle(grant, script(self.report.wakes.len()), true)?;
+        }
         Ok(())
     }
 }

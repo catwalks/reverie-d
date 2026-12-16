@@ -37,4 +37,4 @@ process-wrap = { version = "11.1", default-features = false, features = ["std", 
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-nix = { version = "0.32", features = ["process", "signal", "term"] }
+nix = { version = "0.32", features = ["process", "signal", "term", "time"] }

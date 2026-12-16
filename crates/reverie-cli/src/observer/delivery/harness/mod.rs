@@ -1,6 +1,6 @@
 //! Supervise exactly one owner-selected executable under a committed grant.
 //! Never retry acquisition, a claim or a launch.
-mod codex;
+pub(super) mod codex;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -21,11 +21,11 @@ use super::protocol::{Proof, Reply, Request};
 use crate::files::Location;
 use crate::{home, observer};
 #[cfg(unix)]
-use unix::Tree;
+pub(super) use unix::Tree;
 #[cfg(windows)]
-use windows::Tree;
+pub(super) use windows::Tree;
 
-enum LaunchFailure {
+pub(super) enum LaunchFailure {
     Stopped,
     Uncertain,
 }
