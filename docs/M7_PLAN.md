@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**Full week completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. Both study approvals are consumed.
+**Full week completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. Both study approvals are consumed.
 
 ## What we want to learn
 

@@ -4,6 +4,8 @@
 
 **2026-12-17 · All 10,080 scans completed. No spark was proposed.** Codex initialized its notebook and drafted four cards. The gate never selected a winner. The strongest score after startup grace was 0.65065 against a threshold of 0.700. No launch limit suppressed a proposal.
 
+All seven model requests were part of a single setup session. Reverie-d sent no subsequent prompt. The [offline investigation](M7C_EVIDENCE.md) explains why the gate stayed quiet.
+
 The live adapter worked. The study tested initialization, review and quiet operation over a week. **Delivery and continuity remain inconclusive** because Codex never received a spark.
 
 ## What ran
@@ -107,4 +109,4 @@ The supervisor and gateway exited successfully. Inspection confirmed one release
 
 Private records and review copies remain outside version control for owner review. Deletion is due by **2026-12-24 03:00 UTC** or earlier on withdrawal. No cleanup job was scheduled.
 
-**Recommended next comparison.** In offline observation only, compare the current tie-break with a rule that considers equally strong, same-time alternatives for a related pair when their origins are independently supported. Keep weights, thresholds and the timeline fixed. Include copies, paraphrases and syndicated items as negative controls. Review false associations before considering any change to delivery.
+**Offline follow-up.** The [selection and threshold comparison](M7C_EVIDENCE.md) found that picking different tied fragments could resurface setup material. Only two later origins matched, both on the same card. The investigation left the gate unchanged.
