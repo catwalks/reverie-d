@@ -107,6 +107,9 @@ if grep -qE 'withheld|synthetic-token' /tmp/header /tmp/event; then exit 14; fi'
             b'{"model":"offline-model","background":true}',
             b'{"model":"offline-model","store":true}',
             b'{"model":"offline-model","previous_response_id":"prior"}',
+            b'{"model":"offline-model","input":[{"type":"additional_tools","tools":[{"type":"web_search"}]}]}',
+            b'{"model":"offline-model","tools":[{"type":"namespace","name":"collaboration","tools":[]}]}',
+            b'{"model":"offline-model","tools":[{"type":"function","name":"spawn_agent"}]}',
         ]
         peer = self.open()
         self.reservation()
@@ -116,6 +119,47 @@ if grep -qE 'withheld|synthetic-token' /tmp/header /tmp/event; then exit 14; fi'
             with self.assertRaises(ValueError):
                 peer.reserve(body)
         self.upstream.assert_not_called()
+
+    def test_companion_never_starts_on_wrong_settings_or_binary(self):
+        policy = dict(model="gpt-6.2-sol", effort="medium", cli_version="0.178.0",
+                      codex_helpers={"bwrap": "test"}, max_requests=64)
+        pin = digest(self.program.read_bytes())
+        with patch.object(gateway.subprocess, "Popen") as start:
+            for override in [dict(model="other"), dict(effort="high"), dict(max_requests=65),
+                             dict(cli_version="other"), dict(codex_helpers=None), {}]:
+                with self.assertRaises(ValueError), gateway.chatgpt(
+                        self.program, pin if override else "0"*64, policy | override):
+                    self.fail("invalid adapter accepted")
+            start.assert_not_called()
+        self.upstream.assert_not_called()
+
+    def test_stop_before_forward_never_releases_a_frame(self):
+        peer = self.open()
+        self.reservation()
+        peer.lease, body = peer.reserve(b'{"model":"offline-model"}')
+        with patch.object(peer, "companion") as companion:
+            (self.run / "STOP").touch()
+            with self.assertRaises(gateway.Finished):
+                gateway.Handler.forward_chatgpt(None, peer, body)
+            companion.stdin.write.assert_not_called()
+        self.upstream.assert_not_called()
+
+    def test_stream_model_and_completion_are_checked_without_recording(self):
+        peer = self.open()
+        stream = gateway.Exchange(peer)
+        self.assertIsNone(stream.file)
+        stream.feed(b": keepalive\n\nevent: response.created\ndata: {\"type\":\"response.created\",")
+        stream.feed(b'\"response\":{\"model\":\"offline-model\"}}\r\n')
+        self.assertFalse(stream.complete)
+        with self.assertRaises(ValueError):
+            stream.feed(b'data: {"type":"response.completed","response":{"model":"other"}}\n')
+        self.assertFalse(stream.complete)
+        stream.feed(b'data: {"type":"response.completed","response":{"model":"offline-model"}}\n')
+        self.assertTrue(stream.complete)
+        with self.assertRaises(ValueError):
+            stream.feed(b'data: {"type":"response.completed","response":{}}\n')
+        stream.close()
+        self.assertFalse(self.run.exists())
 
     def test_a_current_lease_and_one_distinct_reservation_per_request_are_required(self):
         peer = self.open()

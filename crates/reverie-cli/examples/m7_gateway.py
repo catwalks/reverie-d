@@ -13,9 +13,11 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import socketserver
 import stat
+import subprocess
 import sys
 import time
 import tomllib
@@ -40,6 +42,9 @@ def unique(pairs):
 
 
 def local_tool(tool):
+    if tool.get("name") in {"collaboration", "spawn_agent", "request_user_input_async",
+                             "send_message_to_user_async", "list_agent_models"}:
+        return False
     if tool["type"] == "namespace":
         return all(map(local_tool, tool["tools"]))
     return tool["type"] in ("function", "custom")
@@ -47,6 +52,110 @@ def local_tool(tool):
 
 class Finished(BaseException):
     """Close the socket even during a blocked request or response."""
+
+
+class Exchange:
+    """Optional per-request cross-check on the CLI's session-level totals.
+
+    Read complete SSE data fields in memory. Never save raw frames, IDs,
+    private reasoning, error descriptions or upstream metadata.
+    """
+
+    def __init__(self, server):
+        self.file = None
+        self.line = bytearray()
+        self.model = server.policy["model"]
+        self.complete = False
+        if server.policy.get("record_sessions") is True:
+            tools, = server.run.glob(f"recordings/*/tools-{server.used}.json")
+            private(tools.parent)
+            path = tools.with_name(f"response-{server.used}.jsonl")
+            self.file = path.open("xb")
+            self.save("request", number=server.used, model=self.model, effort=server.policy["effort"])
+
+    def save(self, kind, **fields):
+        if self.file:
+            line = dict(type=kind, utc_ns=time.time_ns(), **fields)
+            self.file.write(json.dumps(line, ensure_ascii=False, allow_nan=False).encode() + b"\n")
+            self.file.flush()
+
+    def close(self):
+        if self.file:
+            with self.file:
+                os.fsync(self.file.fileno())
+
+    def feed(self, chunk):
+        self.line.extend(chunk)
+        while (end := self.line.find(b"\n")) >= 0:
+            line = bytes(self.line[:end]).strip()
+            del self.line[:end + 1]
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if not data or data == b"[DONE]":
+                continue
+            event = json.loads(data, object_pairs_hook=unique)
+            kind = event.get("type")
+            if kind in ("response.created", "response.completed"):
+                response = event["response"]
+                actual = response.get("model")
+                if actual:
+                    require(re.fullmatch(re.escape(self.model) + r"(?:-\d{4}-\d\d-\d\d)?", actual))
+                if kind == "response.completed":
+                    require(not self.complete)
+                    self.complete = True
+                    usage = response.get("usage") or {}
+                    counts = {}
+                    for key in ("input_tokens", "output_tokens", "total_tokens"):
+                        if type(usage.get(key)) is int and usage[key] >= 0:
+                            counts[key] = usage[key]
+                    for section, key in (("input_tokens_details", "cached_tokens"),
+                                         ("output_tokens_details", "reasoning_tokens")):
+                        value = (usage.get(section) or {}).get(key)
+                        if type(value) is int and value >= 0:
+                            counts[key] = value
+                    self.save("completed", model=actual, usage=counts)
+            elif kind == "response.output_item.done" and self.file:
+                item = event["item"]
+                what = item.get("type")
+                if what in ("function_call", "custom_tool_call"):
+                    self.save(what, **{k: item[k] for k in ("namespace", "name", "arguments", "input")
+                                       if isinstance(item.get(k), str)})
+                elif (what == "message" and item.get("role") == "assistant"
+                      and item.get("phase") in (None, "commentary", "final_answer")):
+                    content = [part["text"] for part in item["content"]
+                               if part.get("type") == "output_text" and isinstance(part.get("text"), str)]
+                    self.save("message", phase=item.get("phase"), text=content)
+
+
+@contextlib.contextmanager
+def chatgpt(executable, digest, policy):
+    """The separate companion owns the ChatGPT session. Never pipe a credential."""
+    require(policy["model"] == "gpt-6.2-sol" and policy["effort"] == "medium")
+    require(policy["cli_version"] == "0.178.0" and policy.get("codex_helpers"))
+    require(policy["max_requests"] <= 64)
+    require(executable.is_absolute() and executable.resolve(strict=True) == executable)
+    private(executable.parent)
+    with executable.open("rb") as file:
+        meta = os.fstat(file.fileno())
+        require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid())
+        require(meta.st_mode & 0o100 and not meta.st_mode & 0o7022)
+        require(hashlib.file_digest(file, "sha256").hexdigest() == digest)
+        command = ["/usr/bin/setpriv", "--pdeathsig", "KILL", "--no-new-privs",
+                   f"/proc/self/fd/{file.fileno()}", "--gateway"]
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home())}
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, cwd="/", env=env,
+                              pass_fds=(file.fileno(),)) as process:
+            try:
+                require(process.stdout.readline(7) == b"ready\n")
+                yield process
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                status = process.wait(timeout=5)
+                if status > 0:
+                    print(f"Codex companion stopped with status {status}.", file=sys.stderr)
 
 
 class Gateway(socketserver.UnixStreamServer):
@@ -64,6 +173,7 @@ class Gateway(socketserver.UnixStreamServer):
         self.lease = None
         self.used = 0
         self.token = None
+        self.companion = None
         policy = self.policy = tomllib.loads(self.agreement().decode())
         require(policy["policy"] == "m7-v1" and policy["study"] == str(study))
         for key in ("authorize_codex", "authorize_workspace_writes", "retain_private_timeline"):
@@ -110,6 +220,9 @@ class Gateway(socketserver.UnixStreamServer):
         request = json.loads(data.decode(), object_pairs_hook=unique)
         require(request["model"] == self.policy["model"])
         require(all(map(local_tool, request.get("tools", []))))
+        for item in request.get("input", []):
+            if isinstance(item, dict) and item.get("type") == "additional_tools":
+                require(all(map(local_tool, item["tools"])))
         require(not any(k in request for k in ("previous_response_id", "conversation", "prompt")))
         require(request.get("background", False) is False)
         require(request.setdefault("store", False) is False)
@@ -123,11 +236,16 @@ class Gateway(socketserver.UnixStreamServer):
         raise SystemExit("Gateway request failed. Check the study before continuing.") from None
 
     def serve(self, token):
-        require(re.fullmatch(r"[!-~]{1,4096}", token))
+        if self.companion is None:
+            require(re.fullmatch(r"[!-~]{1,4096}", token))
+        else:
+            require(token is None and self.host == "chatgpt.com")
         self.token = token
         try:
             while True:
                 self.check()
+                if self.companion is not None:
+                    require(self.companion.poll() is None)
                 self.handle_request()
         finally:
             self.token = None
@@ -161,6 +279,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             server.lease = None
 
     def forward(self, server, body):
+        if server.companion is not None:
+            return self.forward_chatgpt(server, body)
         # The standard HTTPS client checks the server certificate and
         # hostname. No redirects, caller headers, proxies or retries.
         with contextlib.closing(HTTPSConnection(server.host, timeout=180)) as upstream:
@@ -182,18 +302,60 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 while chunk := response.read1(65536):
                     self.wfile.write(chunk)
 
+    def forward_chatgpt(self, server, body):
+        process = server.companion
+        require(server.active() == server.lease and process.poll() is None)
+        with contextlib.closing(Exchange(server)) as exchange:
+            self.stream_chatgpt(server, process, body, exchange)
+
+    def stream_chatgpt(self, server, process, body, exchange):
+        require(server.active() == server.lease)
+        process.stdin.write(len(body).to_bytes(4, "big") + body)
+        process.stdin.flush()
+        size = 0
+        while True:
+            header = process.stdout.read(4)
+            require(len(header) == 4)
+            count = int.from_bytes(header, "big")
+            if count == 0:
+                exchange.feed(b"\n")
+                require(size > 0 and exchange.complete)
+                return
+            require(count <= 65536 and size + count <= 32 * 1024 * 1024)
+            data = process.stdout.read(count)
+            require(len(data) == count and server.active() == server.lease)
+            exchange.feed(data)
+            if not size:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+            self.wfile.write(data)
+            size += count
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study", type=Path, required=True)
     parser.add_argument("--approval", required=True)
-    parser.add_argument("--host", required=True, help="owner-approved lowercase HTTPS hostname")
+    route = parser.add_mutually_exclusive_group(required=True)
+    route.add_argument("--host", help="owner-approved lowercase HTTPS hostname for a bearer token")
+    route.add_argument("--codex-chatgpt", type=Path, help="private standalone first-party companion")
+    parser.add_argument("--adapter-sha256", help="required with --codex-chatgpt")
     args = parser.parse_args()
-    require(sys.stdin.isatty() and sys.stderr.isatty())
-    warnings.simplefilter("error", getpass.GetPassWarning)
+    require(bool(args.codex_chatgpt) == bool(args.adapter_sha256))
     os.umask(0o077)
-    with Gateway(args.study, args.approval, args.host) as server:
-        token = getpass.getpass(f"Approved bearer token for https://{server.host}/v1/responses: ")
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    host = "chatgpt.com" if args.codex_chatgpt else args.host
+    with Gateway(args.study, args.approval, host) as server, contextlib.ExitStack() as stack:
+        if args.codex_chatgpt:
+            token = None
+            server.companion = stack.enter_context(chatgpt(
+                args.codex_chatgpt, args.adapter_sha256, server.policy))
+        else:
+            require(sys.stdin.isatty() and sys.stderr.isatty())
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            token = getpass.getpass(f"Approved bearer token for https://{server.host}/v1/responses: ")
         server.check()
         print("Gateway ready. Keep this terminal open until closeout.", file=sys.stderr)
 
