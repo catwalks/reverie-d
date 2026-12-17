@@ -9,6 +9,7 @@ pub mod projection;
 pub mod recovery;
 mod scenarios;
 mod simulation;
+pub mod sparks;
 
 pub use evidence::{Channel, State};
 pub use gate::{Candidate, Decision, FeedbackStatus, Outcome, Reason};

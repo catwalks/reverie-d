@@ -1,0 +1,11 @@
+{
+  "return": "---\nid: return\nkind: open_loop\naliases: [interrupted draft, unfinished draft]\nrelated: [bookmark, cue, blank]\n---\nHow do I find the reason for a revision after an interruption?\n",
+  "bookmark": "---\nid: bookmark\nkind: concept\naliases: [margin marker, position marker]\nconflicts: [blank]\nrelated: [blank]\n---\nMarking a location can help me find it again.\n",
+  "cue": "---\nid: cue\nkind: concept\naliases: [resume cue, restart cue]\nrelated: [bookmark]\n---\nA cue can restore the context of an interruption.\n",
+  "blank": "---\nid: blank\nkind: concept\naliases: [blank margin]\n---\nA blank margin preserves no marker.\n",
+  "retention": "---\nid: retention\nkind: open_loop\naliases: [delayed recall, forgetting curve]\nrelated: [spacing, test]\n---\nWhich details survive a delay?\n",
+  "spacing": "---\nid: spacing\nkind: concept\naliases: [spaced review, expanding intervals]\nrelated: [test]\n---\nReviews can be separated in time.\n",
+  "test": "---\nid: test\nkind: concept\naliases: [retrieval practice, recall test]\n---\nTry recalling before rereading.\n",
+  "errand": "---\nid: errand\nkind: open_loop\naliases: [canvas bag]\nrelated: [buckle]\n---\nIs the bag ready to use?\n",
+  "buckle": "---\nid: buckle\nkind: concept\naliases: [strap buckle]\n---\nA spare buckle fits the strap.\n"
+}

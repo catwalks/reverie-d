@@ -97,7 +97,7 @@ fn plain(node: Node<'_, '_>, limit: usize) -> Option<String> {
     (!text.is_empty() && text.len() <= limit).then(|| text.to_string())
 }
 
-fn parse(xml: &str, namespace: &str, items: &mut Vec<Item>, limit: usize) -> Option<()> {
+pub(crate) fn parse(xml: &str, namespace: &str, items: &mut Vec<Item>, limit: usize) -> Option<()> {
     let doc = Document::parse_with_options(
         xml,
         ParsingOptions {

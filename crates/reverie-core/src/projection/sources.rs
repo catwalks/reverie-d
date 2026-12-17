@@ -240,7 +240,7 @@ impl History {
                 if rule == Rule::Fallback || feeds.signal_cap == 0.0 {
                     continue;
                 }
-                out.traces.push(Trace::new(
+                let mut trace = Trace::new(
                     Channel::External,
                     origin.serial,
                     id.to_owned(),
@@ -248,7 +248,9 @@ impl History {
                     origin.expires,
                     feeds.signal_cap.min(rule.weight()),
                     lexicon.cards[id].header.valence,
-                ));
+                );
+                trace.first_observation = origin.serial > prior;
+                out.traces.push(trace);
             }
         }
         Ok(out)

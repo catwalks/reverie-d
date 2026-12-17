@@ -1,5 +1,5 @@
 //! Explicit, local native-manager exercise. No production command or
-//! observer accepts fault injection options. See docs/QUALIFICATION.md.
+//! observer accepts fault injection options. See docs/developer/QUALIFICATION.md.
 #![forbid(unsafe_code)]
 use std::env;
 use std::fs;

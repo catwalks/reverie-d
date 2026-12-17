@@ -1,86 +1,104 @@
 # Reverie-d
 
-**Can an AI agent develop a stream of consciousness of its own?**
+**A local daemon that brings an AI agent back to an open question when new evidence arrives.**
 
-**English** · [简体中文](README.zh-CN.md) | [Quickstart](#quickstart) · [Documentation](docs/README.md) · [Bilingual manifesto](https://varspool.org/reverie-d)
+**English** · [简体中文](README.zh-CN.md) · [Download v0.0.2](https://github.com/catwalks/reverie-d/releases/tag/v0.0.2) · [User guide](docs/user/README.md) · [Developer guide](docs/developer/README.md)
 
-Imagine an agent fixing a nightly backup that kept failing whenever the computer went to sleep. The task is over, but a question lingers. *What else have I designed on the assumption that I’ll be awake?*
+Reverie-d watches Markdown notes you approve. When a new clue connects to a question the agent left behind, it can propose a **spark**. With your permission, a supervised Codex session can take that spark, investigate, leave a note for next time and report what it decided. The daemon runs locally without a model. **By default it only observes.**
 
-Days later, an old note about a gap between two sessions gives the question a more personal turn. *How would I know if I’d lost the thread of a thought?*
+[Varspool](https://varspool.org/) started this project with a question. *Can an AI agent develop a stream of thought of its own across sessions?* [Read the manifesto](docs/user/MANIFESTO.md).
 
-Reverie-d is an open-source [Varspool](https://varspool.org/) experiment in how one question might lead an agent to another between prompts. The first step is a local daemon that revisits approved notes and surfaces connections. The agent decides which ideas to pursue and what to leave for a future session.
+## What happened with Codex
 
-**v0.0.1 is an experimental developer preview.** It observes by default. Waking an agent requires separate permission. [Unattended operation is still undergoing qualification](docs/QUALIFICATION.md).
+In a [supervised Linux experiment](docs/developer/M9_RESULTS.md), we asked Codex to investigate whether a note helps people recover an argument and apply it to a new example. Codex wrote two questions, messages for its future self and a rule for when to revisit them. A reviewer approved the drafts.
+
+- **Day 1** — With a note explaining the reasoning, 5 of 6 people could explain the argument again, up from 2 of 6. Codex wrote down reasons to be cautious about that result.
+- **Day 3** — Only 2 of 6 could apply it to a new example under either condition. The rule triggered a second spark. Codex read its earlier note, inspected the evidence and learned the cue was hidden during the test. It wrote a follow-up about what remained untested.
+
+These were real Codex sessions with synthetic observations and a virtual clock. With the rule disabled, the same day-3 scan stayed quiet. **Agent-authored rules and messages are experimental and limited to [supervised Linux replay](docs/developer/REPLAY.md#agent-authored-sparks).** Ordinary homes use approved cards, explicit links and phrase matching.
 
 ## Quickstart
 
-Try the connection that started the story. The built-in simulation runs offline with synthetic data. It needs no agent, API key or personal notes.
+[Download and verify v0.0.2](docs/user/INSTALL.md) for Linux x64, Windows x64, Apple silicon or Intel Macs, or [build from source](docs/user/INSTALL.md#build-from-a-checkout). Put `reverie` on your PATH for this terminal.
 
-**From a binary archive.** Download [Reverie-d v0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) for Linux x64, Windows x64, Apple silicon and Intel Macs. [Verify the download](docs/INSTALL.md#verify-a-download), extract into an empty directory and open `START_HERE.md` for version-specific links. Run the command for your platform from that directory.
+### Observe a local note
 
-| Platform | Command |
-| --- | --- |
-| Linux or macOS | `./reverie sim --scenario resume --seed 42 --trace` |
-| Windows PowerShell | `.\reverie.exe sim --scenario resume --seed 42 --trace` |
+This example creates a temporary home, gives it access to one new folder and links a note to a built-in card. It previews a spark, records one observation and exits. It needs no account or API key and starts no agent or login service.
 
-**From source.** To build the preview locally, use [stable Rust and a C toolchain](docs/INSTALL.md#build-from-a-checkout). From the repository root, run
-
-```sh
-cargo run --locked -- sim --scenario resume --seed 42 --trace
-```
-
-Cargo may download dependencies on the first build.
-
-### Read the result
-
-In `resume/linked`, an agent has left a question about a failed backup in a note (`A`). An hour later, a feed item (`B`) mentions scheduled jobs crossing a sleep cycle.
-
-```text
-    0.800  jobs/resume  ExternalOnly  [B]
-    0.750  jobs/resume + loops/backup  Winner  [A, B]
-```
-
-The feed item scores highest. Policy blocks it on its own. Together with the earlier question, it qualifies for one simulated wake. The simulated agent dismisses it. Replaying the item adds no new evidence.
-
-The simulation tests the association. An agent would have to choose the follow-up question for itself. [Try the two-note tutorial](docs/GETTING_STARTED.md) to close the backup task and see how the same clue can support a different question.
-
-### Try a read-only preview
-
-With [`reverie` on your PATH](docs/INSTALL.md), use a temporary home in a Linux or macOS terminal. `init` creates the starter files. `dry-run` previews a decision without saving history.
+**Linux or macOS**
 
 ```sh
 (
-  demo=$(mktemp -d) || exit 1
-  REVERIE_HOME=$(cd "$demo" && pwd -P) || exit 1
+  set -eu
+  demo=$(mktemp -d)
+  REVERIE_HOME=$(cd "$demo" && pwd -P)
   export REVERIE_HOME
-  reverie init --seed 42 && reverie dry-run --trace
+  echo "$REVERIE_HOME"
+  reverie init --seed 42
+  cd "$REVERIE_HOME"
+  mkdir notes
+  printf '%s\n' '[[epistemic/unresolved]] Why did the backup stop after sleep?' > notes/question.md
+  sed 's/^roots = \[\]$/roots = ["notes"]/' consent.toml > consent.new
+  mv consent.new consent.toml
+  reverie dry-run --trace
+  reverie daemon --once
+  reverie status
 )
 ```
 
-Expect `quiet  no_memory_files`. A new home has no permission to read your notes. The [two-note tutorial](docs/GETTING_STARTED.md) includes Windows PowerShell instructions.
+**Windows PowerShell**
 
-## How it works
+```powershell
+& {
+    $ErrorActionPreference = "Stop"
+    $saved = $env:REVERIE_HOME
+    try {
+        $demo = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+        $env:REVERIE_HOME = $demo
+        $demo
+        reverie init --seed 42
+        if ($LASTEXITCODE -ne 0) { throw "Initialization failed" }
+        New-Item -ItemType Directory -Path "$demo\notes" | Out-Null
+        '[[epistemic/unresolved]] Why did the backup stop after sleep?' |
+            Set-Content -Encoding ASCII "$demo\notes\question.md"
+        $policy = Join-Path $demo "consent.toml"
+        (Get-Content $policy) -replace '^roots = \[\]$', 'roots = ["notes"]' |
+            Set-Content -Encoding ASCII $policy
+        reverie dry-run --trace
+        reverie daemon --once
+        reverie status
+    } finally {
+        $env:REVERIE_HOME = $saved
+    }
+}
+```
 
-1. **Recognize an association.** You approve cards that define phrases, questions and relationships. Independent notes can support a connection. Copies share the same evidence.
-2. **Decide what deserves attention.** Reverie-d weighs age, repetition and limits. It proposes at most one connection, called a *spark*. Silence is a valid result.
-3. **Leave the next question to the agent.** With separate authorization, a cooperating agent can receive a spark. It might dismiss it, investigate privately or write down a new question. If that note is in an approved directory, a later scan can match it to an approved card.
+### Read the result
 
-### Privacy and control
+The explicit link scores 0.80, above the 0.70 threshold. The preview shows the approved card text.
 
-- `dry-run` evaluates a fresh snapshot. It spends no wake budget and learns nothing from the preview.
-- `daemon` keeps local history in an unencrypted database. [Feed snapshots](docs/SOURCES.md) and [RAM readings](docs/SOMATIC.md) each require permission and work only in observation mode.
-- Reverie-d has no automatic access to Varspool’s `/me` or `/agora`. A [supervised Codex session](docs/HARNESS.md) can share workspace context with its provider and incur charges. Read the [permission model](SECURITY.md#permission-model) before connecting a program.
+```text
+preview  0.80  ref_0001
+[epistemic/unresolved] A question remains open.
+```
+
+The daemon saves the observation in `state.db`. It waits 30 seconds after startup before proposing a routine spark, so the first poll reports `resume_grace`. Look for `state=observed` and `mode=observation_only` in `status`. You can remove the temporary directory printed at the start after inspecting it.
+
+Next, [connect two notes without an explicit link](docs/user/GETTING_STARTED.md) or [run the observer continuously](docs/user/OBSERVATION.md#try-it). For an offline simulation that creates no files, try `reverie sim --scenario resume --seed 42 --trace`.
+
+## Connect an agent
+
+1. [Choose the inputs and approve the cards](docs/user/CONFIGURATION.md). Review your observations first. Repeated copies of a note supply no extra evidence. A scan can propose at most one spark.
+2. [Rehearse delivery with a fake writer](docs/user/DELIVERY.md) in a disposable home. Only a confirmed grant lets a cooperating writer act. A preview spends no wake budget.
+3. [Approve a workspace and Codex executable](docs/user/HARNESS.md#opt-in-to-one-workspace). With the coordinator running, explicitly run `reverie codex` to handle at most one spark. The agent can reflect, explore, record a local outreach event, dismiss the spark or defer it.
+
+**Privacy and limits.** Local history is unencrypted. A Codex session can send workspace context to its provider and incur charges. [Feed snapshots](docs/user/SOURCES.md) and [RAM readings](docs/user/SOMATIC.md) require separate permission and are observation-only in ordinary homes. Read the [permission model](SECURITY.md#permission-model) before using personal notes. This release is experimental. [Unattended operation remains unqualified](docs/developer/QUALIFICATION.md).
 
 ## Documentation
 
-| I want to… | Start here |
-| --- | --- |
-| Get started | [Installation](docs/INSTALL.md) · [First local proposal](docs/GETTING_STARTED.md) · [Command reference](docs/CLI.md) |
-| Understand the experiment | [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) |
-| Explore the evidence | [Simulation](docs/SIMULATION.md) · [Repeat proposals](docs/RECURRENCE.md) · [Private review](docs/EXPERIMENT.md) |
-| Observe my notes | [Configuration](docs/CONFIGURATION.md) · [Markdown matching](docs/PROJECTION.md) · [Observation](docs/OBSERVATION.md) |
-| Connect an agent | [Local delivery](docs/DELIVERY.md) · [Supervised sessions](docs/HARNESS.md) · [Trial guide](docs/TRIAL.md) |
-| Manage a home | [Recovery](docs/RECOVERY.md) · [Retention and withdrawal](docs/MAINTENANCE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
+- **[User guide](docs/user/README.md)** · [Installation](docs/user/INSTALL.md) · [Commands](docs/user/CLI.md) · [Troubleshooting](docs/user/TROUBLESHOOTING.md)
+- **[Developer guide](docs/developer/README.md)** · [Architecture](docs/developer/ARCHITECTURE.md) · [Roadmap](docs/developer/ROADMAP.md) · [Experiments](docs/developer/REPLAY.md)
+- **[Release notes](docs/user/releases/v0.0.2.md)** · [Changelog](CHANGELOG.md) · [All documentation](docs/README.md)
 
 ## Contributing
 

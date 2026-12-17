@@ -331,6 +331,108 @@ mod history_tests {
     }
 
     #[test]
+    fn mixed_writer_requires_explicit_synthetic_path_and_selected_memory() {
+        use crate::delivery::Frame;
+        let mut f = Fixture::new();
+        let frame = Frame::default();
+        let clock = history::Clock::advance(
+            None,
+            Reading {
+                wall: 200,
+                elapsed: None,
+            },
+            f.limits,
+        );
+        let items = batch(vec![article("one", "a", 170), article("one", "b", 180)]);
+        let notes = ["- [ ] nightly backup".into()];
+        let scan = || Scan {
+            notes: &notes,
+            feeds: Some(&items),
+            somatic: None,
+            max_fragments: 128,
+            signal_cap: 0.8,
+            blocks: Blocks::default(),
+            limits: f.limits,
+            salt: &[42; 32],
+            roots_changed: false,
+        };
+        assert!(
+            f.history
+                .observe_at(&f.lexicon, scan(), clock, None, Some(&frame))
+                .is_err()
+        );
+        assert!(
+            f.history
+                .synthetic_mixed(
+                    &f.lexicon,
+                    Scan {
+                        feeds: None,
+                        ..scan()
+                    },
+                    clock,
+                    &frame
+                )
+                .is_err()
+        );
+        let mut observation = History::default()
+            .observe_at(&f.lexicon, scan(), clock, None, None)
+            .unwrap();
+        observation.mode = "synthetic_mixed";
+        assert!(f.lexicon.envelope(&observation, 1).is_none());
+        assert!(
+            f.lexicon
+                .replay(
+                    observation.evidence,
+                    clock,
+                    Blocks::default(),
+                    history::Caps {
+                        memory: 0.8,
+                        external: Some(0.65),
+                        somatic: None
+                    },
+                    Default::default(),
+                    Some(&frame)
+                )
+                .is_err()
+        );
+
+        let first = f
+            .history
+            .synthetic_mixed(&f.lexicon, scan(), clock, &frame)
+            .unwrap();
+        assert_eq!(first.summary.decision, Decision::Proposed);
+        assert!(first.evidence.iter().all(|e| e.first_observation));
+        let claim = f
+            .history
+            .synthetic_mixed(&f.lexicon, scan(), clock, &frame)
+            .unwrap();
+        let env = f.lexicon.envelope(&claim, 1).unwrap();
+        assert!(env.refs.iter().all(|r| !r.fresh));
+        assert!(env.refs.iter().any(|r| r.channel == "memory"));
+        assert!(env.refs.iter().any(|r| r.channel == "external"));
+        assert_eq!(claim.evidence[0].at, 170);
+        // A note elsewhere in the snapshot cannot qualify this strong article-only candidate.
+        let removed = f
+            .history
+            .synthetic_mixed(
+                &f.lexicon,
+                Scan {
+                    notes: &["some unrelated text".into()],
+                    ..scan()
+                },
+                clock,
+                &frame,
+            )
+            .unwrap();
+        assert!(removed.candidates[0].score > removed.threshold);
+        assert_eq!(
+            removed.summary.decision,
+            Decision::Rejected(Reason::ExternalOnly)
+        );
+        assert!(f.lexicon.envelope(&removed, 2).is_none());
+    }
+
+    #[test]
     fn unchanged_and_redated_mirrors_expire_at_the_original_deadline() {
         let mut f = Fixture::new();
         f.limits.retention_s = 100;
@@ -673,4 +775,33 @@ mod history_tests {
         assert!(withdrawn.evidence.is_empty());
         assert!(f.history.origins.is_empty());
     }
+}
+
+#[test]
+fn authored_changes_count_questions_task_closure_and_relationship_edits() {
+    let before = ["- [ ] Earlier work\n- [ ] Removed\n\nWhy?\n".to_owned()];
+    let after =
+        ["- [x] Earlier **work**\n- [ ] New work\n\nWhy?\n\nWhat next?\n\nWhat next?".to_owned()];
+    assert_eq!(
+        note_changes(&before, &after, 32).unwrap(),
+        NoteChanges {
+            new_questions: 1,
+            new_open_tasks: 1,
+            closed_tasks: 1
+        }
+    );
+    let ambiguous = ["- [x] Earlier work\n- [ ] Earlier work".to_owned()];
+    assert_eq!(
+        note_changes(&before, &ambiguous, 32).unwrap().closed_tasks,
+        0
+    );
+    assert_eq!(note_changes(&before, &after, 1), Err(Error::FragmentLimit));
+    let mut changed = Lexicon::default();
+    add(
+        &mut changed,
+        "loops/backup",
+        "kind: open_loop\nconflicts: [jobs/resume]",
+    );
+    assert_eq!(pair().relation_changes(&changed), (1, 1));
+    assert_eq!(pair().relation_changes(&pair()), (0, 0));
 }

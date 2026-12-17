@@ -1,0 +1,24 @@
+[package]
+name = "m7-codex-adapter"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+codex-login = { path = "../codex-rust-v0.178.0/codex-rs/login" }
+codex-model-provider = { path = "../codex-rust-v0.178.0/codex-rs/model-provider" }
+codex-http-client = { path = "../codex-rust-v0.178.0/codex-rs/http-client" }
+codex-utils-rustls-provider = { path = "../codex-rust-v0.178.0/codex-rs/utils/rustls-provider" }
+reqwest = { version = "=0.12.28", features = ["native-tls-vendored"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[patch.crates-io]
+sqlx-core = { git = "https://github.com/transact-rs/sqlx", rev = "10462fa4414c6c7f1ed1d39bb31678e3b726878c" }
+sqlx-sqlite = { git = "https://github.com/transact-rs/sqlx", rev = "10462fa4414c6c7f1ed1d39bb31678e3b726878c" }
+tokio-tungstenite = { git = "https://github.com/openai-oss-forks/tokio-tungstenite", rev = "7a920470d62138955446b64220c7609e46ad770e" }
+tungstenite = { git = "https://github.com/openai-oss-forks/tungstenite-rs", rev = "e19950ef7828cb311e6d51a6bedcebf0192e055c" }
+
+
+[patch."ssh://git@github.com/openai-oss-forks/tungstenite-rs.git"]
+tungstenite = { git = "https://github.com/openai-oss-forks/tungstenite-rs", rev = "e19950ef7828cb311e6d51a6bedcebf0192e055c" }

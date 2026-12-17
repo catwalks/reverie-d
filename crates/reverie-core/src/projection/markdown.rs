@@ -266,3 +266,32 @@ pub(super) fn extract(
     counts.duplicates = counts.fragments - groups.len();
     Ok(groups)
 }
+
+/// Observable syntax only. A question mark does not establish intent.
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct NoteChanges {
+    pub new_questions: usize,
+    pub new_open_tasks: usize,
+    pub closed_tasks: usize,
+}
+
+/// Count normalized fragments across the whole authored area. A rename,
+/// checked duplicate or deleted file alone is not a new closed task.
+pub fn note_changes(
+    before: &[String],
+    after: &[String],
+    limit: usize,
+) -> Result<NoteChanges, Error> {
+    let before = extract(before, limit, &mut Counts::default())?;
+    let after = extract(after, limit, &mut Counts::default())?;
+    let mut delta = NoteChanges::default();
+    for (key, current) in after {
+        let prior = before.get(&key);
+        let was_open = prior.is_some_and(|p| p.open && !p.checked);
+        delta.new_questions +=
+            usize::from(prior.is_none() && !current.checked && key.text.ends_with('?'));
+        delta.new_open_tasks += usize::from(!was_open && current.open && !current.checked);
+        delta.closed_tasks += usize::from(was_open && current.checked && !current.open);
+    }
+    Ok(delta)
+}

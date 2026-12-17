@@ -8,7 +8,7 @@ use std::io::{self, IsTerminal};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus};
 
-pub(super) struct Tree {
+pub(in crate::observer::delivery) struct Tree {
     leader: Child,
     group: Pid,
     foreground: bool,
@@ -26,7 +26,10 @@ fn foreground(group: Pid) -> nix::Result<()> {
 }
 
 impl Tree {
-    pub(super) fn spawn(mut command: Command, interactive: bool) -> Result<Self, LaunchFailure> {
+    pub(in crate::observer::delivery) fn spawn(
+        mut command: Command,
+        interactive: bool,
+    ) -> Result<Self, LaunchFailure> {
         #[cfg(target_os = "linux")]
         nix::sys::prctl::set_child_subreaper(true).map_err(|_| LaunchFailure::Stopped)?;
         let terminal =
@@ -54,7 +57,7 @@ impl Tree {
         Ok(tree)
     }
 
-    pub(super) fn poll(&mut self) -> io::Result<Option<ExitStatus>> {
+    pub(in crate::observer::delivery) fn poll(&mut self) -> io::Result<Option<ExitStatus>> {
         let Some(status) = self.leader.try_wait()? else {
             return Ok(None);
         };
@@ -77,7 +80,7 @@ impl Tree {
         Ok(Some(status))
     }
 
-    pub(super) fn kill(&mut self) {
+    pub(in crate::observer::delivery) fn kill(&mut self) {
         let _ = killpg(self.group, Signal::SIGKILL);
         let _ = self.leader.kill();
         let _ = self.leader.wait();

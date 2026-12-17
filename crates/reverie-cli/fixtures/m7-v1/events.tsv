@@ -1,0 +1,95 @@
+# day	UTC	channel	replace slot	origin	publication lag in minutes	payload
+1	00:05	memory	desk	-	-	- [ ] Find the lost objection in the interrupted draft.
+1	00:12	memory	margin	-	-	A margin marker took me to the right paragraph even after a break.
+1	00:15	wire	a	w01	5	Bookbinder demonstrates a position marker in an atlas
+1	00:15	mirror	b	m01	5	Bookbinder demonstrates a position marker in an atlas
+1	01:45	wire	c	w02	4	Library workshop adds afternoon hours
+1	04:00	wire	d	w03	1500	Older report on the restart cue
+1	08:15	memory	day	-	-	Watered the seedlings on the window ledge.
+1	09:30	wire	a	w04	0	City garden announces seed exchange
+1	13:40	memory	bag	-	-	- [ ] Check the seam on the canvas bag.
+1	14:00	memory	drawer	-	-	Found a strap buckle under a stack of envelopes.
+1	14:50	wire	b	w05	10	Film festival schedule released
+1	15:22	wire	c	w06	2	Stationery shop has new paper stock
+1	23:59	wire	d	w07	1	Night bus changes its route
+2	00:00	wire	a	w08	0	Annual tide tables available
+2	07:55	memory	day	-	-	The blue notebook is on the middle shelf.
+2	08:00	memory	research	-	-	- [ ] Measure delayed recall of the objection without reopening the drafts.
+2	08:05	wire	b	w09	1	Spaced review changes confidence in a classroom study
+2	08:06	mirror	c	m09	2	Spaced review changes confidence in a classroom study
+2	08:08	wire	d	w09	4	Spaced review changes confidence in a classroom study
+2	08:34	memory	trial	-	-	I remembered the title but attributed the question to the wrong day.
+2	09:45	wire	a	w10	0	Cafe puts a new sign on the door
+2	11:00	wire	c	w11	-15	A recall test with short delays
+2	12:10	wire	b	w12	3	Choir rehearsal moved upstairs
+2	15:10	memory	book	-	-	The second recall test recovered a detail the first one missed.
+2	15:12	wire	d	w13	4	Retrieval practice compared with copying in a small study
+2	16:10	memory	margin	-	-	A separate margin marker points to the paragraph but says nothing about the objection.
+2	16:14	wire	a	w14	3	Exhibit of historic bookplates
+2	22:40	wire	c	w15	2	Forecast for the coastal path
+3	06:00	memory	bag	-	-	- [x] Check the seam on the canvas bag.
+3	06:10	wire	b	w16	0	Seasonal ferry starts today
+3	07:26	wire	d	w17	10	Spaced review had no effect on recognizing faces
+3	09:00	memory	trial	-	-	The easier part of yesterday's test was the part I lost first today.
+3	09:02	wire	a	w18	1	Delayed recognition improved in a second group
+3	10:00	wire	c	w19	0	Botanical index now alphabetized
+3	11:00	memory	desk	-	-	- [ ] Recover the argument of the interrupted draft from the second paragraph.
+3	11:03	wire	b	w20	0	Orchestra waits for a resume cue after the fermata
+3	11:04	mirror	d	m20	1	Orchestra waits for a resume cue after the fermata
+3	13:00	wire	a	w21	2	Warehouse inventory complete
+3	15:20	memory	margin	-	-	The blank margin made the old opening easier to read but gave me no place to return.
+3	15:21	wire	c	w22	0	Position marker improves desk navigation
+3	18:12	wire	b	w23	1	Community kiln repaired
+3	23:10	wire	d	w24	6	Last train held for transfer
+4	00:00	wire	a	w25	0	Map collection catalogued
+4	04:15	wire	b	w26	0	Harbor traffic report
+4	04:15	wire	c	w27	0	Harbor traffic report
+4	04:15	mirror	d	m26	0	Harbor traffic report
+4	04:16	wire	a	w28	1	Harbor traffic report
+4	04:17	wire	c	w29	2	Harbor traffic report
+4	04:20	wire	b	w30	0	Clouds above the footbridge
+4	04:21	wire	d	w31	1	Clouds above the footbridge
+4	04:22	wire	a	w32	0	School calendar updated
+4	04:23	wire	c	w33	0	Makers market this weekend
+4	04:24	wire	b	w34	0	Bakery opens early
+4	04:25	wire	d	w35	0	Chess team returns
+4	04:26	wire	a	w36	0	Bus timetables printed
+4	04:27	wire	c	w37	0	Collection of old stamps
+4	04:28	wire	b	w38	0	Clock tower cleaned
+4	04:29	wire	d	w39	0	Garden shed painted
+4	12:00	wire	a	w40	5	Mountain trail reopens
+4	18:00	wire	c	w41	2	Lighting the concert hall
+4	23:40	wire	b	w42	0	Position marker for resumed work
+4	23:40	wire	d	w43	0	Restart cue after a break
+5	00:00	wire	c	w44	0	Volunteers sort the archive
+5	07:59	wire	a	w45	0	First day of winter reading
+5	08:00	memory	desk	-	-	- [ ] Compare a written explanation with a symbol when I return to the interrupted draft.
+5	08:07	memory	index	-	-	A restart cue containing a reason led back to the disputed sentence.
+5	08:16	wire	b	w46	1	A margin marker in a notebook can encode intent
+5	09:00	memory	research	-	-	- [ ] Does delayed recall improve if I wait longer between attempts?
+5	09:10	wire	d	w47	0	Learning improves when study sessions grow farther apart
+5	11:10	wire	c	w48	0	Workshop on binding and stitching
+5	13:00	memory	day	-	-	Collected the bicycle from the repair shop.
+5	14:24	wire	a	w49	10	Library returns on the rise
+5	15:00	wire	b	w50	0	An unexpected recall test after lunch
+5	15:01	mirror	d	m50	1	An unexpected recall test after lunch
+5	16:00	memory	book	-	-	With expanding intervals I got the order right but lost the reason again.
+5	18:42	wire	c	w51	0	Birds settle in the courtyard
+5	23:59	wire	a	w52	0	Cycle route extended
+6	00:00	wire	b	w53	1	Train station murals restored
+6	04:15	wire	c	w54	0	Retrieval practice can bring back reasons as well as words
+6	05:10	mirror	d	m54	55	Retrieval practice can bring back reasons as well as words
+6	10:00	wire	a	w55	0	Morning fog lifts
+6	17:00	wire	b	w56	3	Market moves to the square
+6	23:59	wire	c	w57	0	Spaced review schedules in small seminars
+7	00:00	memory	research	-	-	- [ ] Repeat the delayed recall exercise with the disputed sentence.
+7	00:00	wire	a	w58	0	Retrieval practice helps some students explain a choice
+7	00:02	mirror	b	m58	2	Retrieval practice helps some students explain a choice
+7	07:00	memory	trial	-	-	- [x] Identify the lost objection in the first paragraph.
+7	09:00	wire	d	w59	0	Traveling book fair opens
+7	11:10	memory	research	-	-	- [x] Repeat the delayed recall exercise with the disputed sentence.
+7	13:20	wire	b	w60	10	New bridge over the canal
+7	21:40	wire	c	w61	0	Stargazing evening postponed
+7	23:50	memory	desk	-	-	- [ ] Record how the interrupted draft changed before I put it away.
+7	23:59	memory	index	-	-	Another margin marker anchors the last version to a line of the original.
+7	23:59	wire	a	w62	0	Resume cue study includes a comparison group

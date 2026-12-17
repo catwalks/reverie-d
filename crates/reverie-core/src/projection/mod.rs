@@ -19,6 +19,7 @@ use crate::{Candidate, Channel, Model, Reason};
 
 pub use card::Kind as CardKind;
 pub use card::{Lexicon, revision, valid_id};
+pub use markdown::{NoteChanges, note_changes};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -410,11 +411,22 @@ impl Lexicon {
             .candidates
             .iter()
             .find(|c| c.reason == Reason::Winner)?;
-        // Empty feeds, missing samples or pruning can leave only memory
-        // traces in an observation. The scan still has no delivery authority.
+        let delivery = cycle.delivery?;
         if cycle.mode == "observation_only"
-            || cycle.evidence.iter().any(|t| t.channel != Channel::Memory)
+            || cycle.evidence.iter().any(|t| match t.channel {
+                Channel::Memory => false,
+                Channel::External => delivery != history::Delivery::SyntheticMixed,
+                Channel::Somatic | Channel::Replay => true,
+            })
         {
+            return None;
+        }
+        let support = cycle.evidence.iter().filter(|t| {
+            t.selected && winner.cards.contains(&t.card) && winner.origins.contains(&t.origin)
+        });
+        // Check the winning support itself, not the mere presence of a note
+        // elsewhere in the snapshot. The gate also checks this before ranking.
+        if !support.clone().any(|t| t.channel == Channel::Memory) {
             return None;
         }
         let mut cards = vec![];
@@ -428,14 +440,16 @@ impl Lexicon {
             });
         }
         let emitted_at = cycle.summary.clock.at;
-        let refs = cycle
-            .evidence
-            .iter()
-            .filter(|e| e.selected && winner.cards.contains(&e.card))
+        let refs = support
             .map(|e| EnvelopeReference {
                 ref_id: e.origin.as_str().to_owned(),
                 lexicon_id: e.card.clone(),
-                channel: "memory".into(),
+                channel: if e.channel == Channel::External {
+                    "external"
+                } else {
+                    "memory"
+                }
+                .into(),
                 fresh: e.first_observation,
             })
             .collect();
