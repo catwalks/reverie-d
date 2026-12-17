@@ -9,7 +9,7 @@ root="$base/root"
 mount --make-rprivate /
 mount -t tmpfs -o size=128M,nosuid,nodev tmpfs "$root"
 cd "$root"
-mkdir -p usr/bin usr/lib dev proc tmp work reply etc
+mkdir -p usr/bin usr/lib dev proc tmp work reply etc notebook
 ln -s usr/bin bin
 ln -s usr/lib lib
 readonly_bind() {
@@ -28,17 +28,37 @@ if [ -d /usr/lib64 ]; then
     readonly_bind /usr/lib64 usr/lib64
     ln -s usr/lib64 lib64
 fi
-for f in null zero urandom random; do
+for f in null zero urandom random full; do
     touch "dev/$f"
     mount --bind "/dev/$f" "dev/$f"
 done
-mount -t proc -o nosuid,nodev,noexec,ro proc proc
-printf 'notebook:x:0:0:Notebook:/tmp/home:/bin/sh\n' > etc/passwd
-printf 'notebook:x:0:\n' > etc/group
+if [ -f "$base/bwrap" ]; then
+    # A nested Bubblewrap needs its own uid/gid maps and a real mount
+    # root. Only this inner PID namespace is visible in procfs.
+    mount -t proc -o nosuid,nodev,noexec proc proc
+    mount --bind proc/sys proc/sys
+    mount -o remount,bind,ro proc/sys
+    touch dev/tty
+    mount --bind /dev/null dev/tty
+    mkdir codex-resources local
+    touch codex-resources/bwrap local/rg codex-code-mode-host
+    readonly_bind "$base/bwrap" codex-resources/bwrap
+    readonly_bind "$base/rg" local/rg
+    readonly_bind "$base/codex-code-mode-host" codex-code-mode-host
+    user=1000
+else
+    mount -t proc -o nosuid,nodev,noexec,ro proc proc
+    user=0
+fi
+printf 'notebook:x:%s:%s:Notebook:/notebook:/bin/sh\n' "$user" "$user" > etc/passwd
+printf 'notebook:x:%s:\n' "$user" > etc/group
 touch choice.json codex
 readonly_bind "$base/choice.json" choice.json
 readonly_bind "$base/adapter" codex
-readonly_bind "$work" work
+mkdir -p work/released work/notes work/drafts
+touch work/GUIDE.md
+readonly_bind "$work/GUIDE.md" work/GUIDE.md
+readonly_bind "$work/released" work/released
 for dir in notes drafts; do
     mount --bind "$work/$dir" "work/$dir"
     mount -o remount,bind,nosuid,nodev,noexec "work/$dir"
@@ -47,15 +67,16 @@ mount --bind "$base/reply" reply
 mount -o remount,bind,nosuid,nodev,noexec reply
 mount -o remount,ro,nosuid,nodev tmpfs .
 mount -t tmpfs -o size=64M,nosuid,nodev tmpfs tmp
-mkdir -p tmp/home/.codex
+mount -t tmpfs -o size=64M,nosuid,nodev tmpfs notebook
+mkdir -p notebook/.codex
 unset OLDPWD
 export PWD=/work
-export HOME=/tmp/home CODEX_HOME=/tmp/home/.codex USER=notebook SHELL=/bin/sh
-export PATH=/usr/bin:/bin LANG=C.UTF-8
+export HOME=/notebook CODEX_HOME=/notebook/.codex USER=notebook SHELL=/bin/sh
+export PATH=/local:/usr/bin:/bin LANG=C.UTF-8
 # A trusted namespace init reports a successful exec. The marker descriptor
 # is never inherited by the adapter. Exiting PID 1 reaps the whole namespace.
-exec /usr/sbin/chroot . /usr/bin/setpriv --no-new-privs --bounding-set=-all \
-    /usr/bin/python3 -ISB -c '
+exec 3>"$base/started"
+set -- /usr/bin/python3 -ISB -c '
 import os
 import subprocess
 import sys
@@ -64,4 +85,12 @@ peer = subprocess.Popen(["/codex", *sys.argv[1:]], cwd="/work", close_fds=True)
 os.write(3, b"1")
 os.close(3)
 sys.exit(0 if peer.wait() == 0 else 1)
-' "$@" 3>"$base/started"
+' "$@"
+if [ "$user" = 1000 ]; then
+    /usr/sbin/pivot_root . .
+    umount -l .
+    cd /
+    exec /usr/bin/unshare --user --map-user 1000 --map-group 1000 \
+        /usr/bin/setpriv --no-new-privs "$@"
+fi
+exec /usr/sbin/chroot . /usr/bin/setpriv --no-new-privs --bounding-set=-all "$@"

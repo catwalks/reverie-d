@@ -35,6 +35,10 @@ pub(super) struct Agreement {
     pub fixture_sha256: String,
     pub executable: PathBuf,
     pub executable_sha256: String,
+    #[serde(default)]
+    pub codex_helpers: Option<isolation::Helpers>,
+    #[serde(default)]
+    pub record_sessions: bool,
     pub cli_version: String,
     pub model: String,
     pub effort: String,
@@ -138,6 +142,9 @@ impl Approval {
         {
             return Err(invalid());
         }
+        if let Some(helpers) = &p.codex_helpers {
+            helpers.check(&p.executable, None)?;
+        }
         let socket_id = socket(&p.provider_socket)?;
         Ok(Self {
             policy: p,
@@ -167,6 +174,7 @@ impl Approval {
             json!({"pins_valid":true,"consumed":false,"approval":self.hash,
             "policy":p.policy,"model":p.model,"effort":p.effort,"cli_version":p.cli_version,
             "max_requests":p.max_requests,"mixed":p.synthetic_mixed,"reviewer":p.reviewer,
+            "record_sessions":p.record_sessions,"codex_helpers":p.codex_helpers,
             "authorized_until":p.authorized_until,"delete_by":p.delete_by}),
         )
     }
@@ -225,6 +233,7 @@ impl Approval {
         Adapter::Approved {
             path: &p.executable,
             sha256: &p.executable_sha256,
+            helpers: p.codex_helpers.as_ref(),
             socket: &p.provider_socket,
             limit: p.max_requests,
             expires: p.authorized_until,

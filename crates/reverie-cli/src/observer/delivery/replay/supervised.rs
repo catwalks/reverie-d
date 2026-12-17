@@ -15,6 +15,7 @@ use super::super::{
 };
 use super::clock::{HEARTBEAT, INVOCATION, Timer};
 use super::isolation::{Adapter, Invocation, STAND_IN};
+use super::recording::Recording;
 use super::review::{Review, Snapshot};
 use super::{Book, Documents, Ledger, Run, Summary, Timeline, timeline};
 use crate::files::{self, Location};
@@ -27,6 +28,7 @@ struct Supervisor {
     approval: Option<Approval>,
     stop_file: Option<PathBuf>,
     started: u64,
+    recordings: Vec<Value>,
     pauses: Duration,
     paused_since: Option<Instant>,
 }
@@ -49,6 +51,7 @@ pub(super) fn rehearse(
         approval: None,
         stop_file,
         started: 0,
+        recordings: Vec::new(),
         pauses: Duration::ZERO,
         paused_since: None,
     };
@@ -74,6 +77,7 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
         approval: Some(approval),
         stop_file: None,
         started: 0,
+        recordings: Vec::new(),
         pauses: Duration::ZERO,
         paused_since: None,
     };
@@ -214,7 +218,12 @@ impl Supervisor {
             "decisions":decisions});
         if let Some(approval) = &self.approval {
             report["mode"] = json!("supervised");
+            report["recordings"] = json!(self.recordings);
+            if approval.policy.record_sessions {
+                report["read_actions"] = json!("see_private_recordings");
+            }
             report["settings"] = json!({"approval":approval.hash,"model":approval.policy.model,"effort":approval.policy.effort,
+                "record_sessions":approval.policy.record_sessions,"codex_helpers":approval.policy.codex_helpers,
                 "build_sha256":approval.policy.build_sha256,"fixture_sha256":approval.policy.fixture_sha256,
                 "executable_sha256":approval.policy.executable_sha256,"reviewer":approval.policy.reviewer,
                 "cli_version":approval.policy.cli_version,"requests":self.usage()?,"limit":approval.policy.max_requests,
@@ -394,8 +403,18 @@ impl Supervisor {
             ),
             None => (Adapter::Offline(STAND_IN), "offline-model", "medium"),
         };
-        let invocation = Invocation::prepare(self.root.path(), adapter, model, effort, envelope)?;
-        let (command, scratch) = invocation.into_parts();
+        let record = self
+            .approval
+            .as_ref()
+            .is_some_and(|a| a.policy.record_sessions);
+        let mut invocation = Invocation::prepare(
+            self.root.path(),
+            adapter,
+            model,
+            effort,
+            envelope,
+            record.then_some(proof.generation),
+        )?;
         let renew = |run: &mut Run| -> io::Result<()> {
             if matches!(
                 run.ledger.send(
@@ -415,6 +434,24 @@ impl Supervisor {
         renew(run)?;
         self.review
             .verify(&self.root, &run.book, &run.timeline.released)?;
+        self.control()?;
+        if self.blocked()?.is_some() {
+            return Ok((Completion::NoFeedback, "dispatch_window_closed"));
+        }
+        let mut recording = if record {
+            Some(Recording::start(
+                &self.root,
+                &mut invocation,
+                proof.generation,
+                run.ledger.state.now(),
+                self.timer.elapsed().as_millis() as u64,
+                self.usage()?,
+                envelope.map(|e| e.spark_id),
+            )?)
+        } else {
+            None
+        };
+        let (command, scratch) = invocation.into_parts();
         self.control()?;
         if self.blocked()?.is_some() {
             return Ok((Completion::NoFeedback, "dispatch_window_closed"));
@@ -453,6 +490,9 @@ impl Supervisor {
                     self.log(run, json!({"process_start":proof.generation}))?;
                 }
                 self.control()?;
+                if let Some(capture) = recording.as_mut() {
+                    capture.drain(self.timer.elapsed().as_millis() as u64, false)?;
+                }
                 if start.elapsed() >= INVOCATION {
                     return Err(io::Error::other("timeout_uncertain"));
                 }
@@ -479,6 +519,21 @@ impl Supervisor {
         if status.code() == Some(124) {
             self.control()?;
             return Err(io::Error::other("writer_uncertain"));
+        }
+        if let Some(capture) = recording {
+            let summary = capture.finish(
+                &self.root,
+                &scratch,
+                self.timer.elapsed().as_millis() as u64,
+                self.usage()?,
+                started,
+                status.success(),
+            )?;
+            let missing = summary["has_reply"] != true;
+            self.recordings.push(summary);
+            if started && status.success() && missing {
+                return Ok((Completion::NoFeedback, "missing_recorded_reply"));
+            }
         }
         if !started {
             return Ok((Completion::NoFeedback, "launch_failed"));

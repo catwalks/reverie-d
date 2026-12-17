@@ -108,6 +108,22 @@ pub(in crate::observer::delivery) fn arguments(
     model: Option<&str>,
     effort: Option<&str>,
 ) {
+    base_arguments(command, model, effort);
+    command.args([
+        "--sandbox",
+        if write {
+            "workspace-write"
+        } else {
+            "read-only"
+        },
+    ]);
+}
+
+pub(in crate::observer::delivery) fn base_arguments(
+    command: &mut Command,
+    model: Option<&str>,
+    effort: Option<&str>,
+) {
     command.args([
         "exec",
         "--ephemeral",
@@ -117,12 +133,6 @@ pub(in crate::observer::delivery) fn arguments(
         "never",
         "-c",
         "web_search=\"disabled\"",
-        "--sandbox",
-        if write {
-            "workspace-write"
-        } else {
-            "read-only"
-        },
     ]);
     if let Some(model) = model {
         command.arg("--model").arg(model);

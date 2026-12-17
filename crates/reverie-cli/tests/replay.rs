@@ -154,6 +154,16 @@ impl Study {
         }
         c
     }
+    fn with_recording(mut self) -> Self {
+        let path = self.path.join("approval.toml");
+        let text = format!(
+            "record_sessions = true\n{}",
+            fs::read_to_string(&path).unwrap()
+        );
+        self.digest = revision(&text);
+        fs::write(path, text).unwrap();
+        self
+    }
     fn file(&self, name: &str) -> PathBuf {
         self.path.join("run").join(name)
     }
@@ -429,6 +439,7 @@ fn preflight_is_read_only_and_never_contacts_the_gateway_or_authorizes_a_stale_s
     assert_eq!(pins["pins_valid"], true);
     assert_eq!(pins["consumed"], false);
     assert_eq!(pins["mixed"], true);
+    assert_eq!(pins["record_sessions"], false);
     assert!(study.listener.accept().is_err());
     fs::write(study.path.join("old-notes.md"), "unrelated").unwrap();
     fails(
@@ -545,15 +556,85 @@ printf '%s\n' '{"outcome":"explore","seconds":0}' > "$output"
             < 0.7
     );
     assert_eq!(report["settings"]["requests"], 2);
+    assert!(!s.file("recordings").exists());
     assert_eq!(s.inspect()["uncertain"], false);
     s.dispose();
+}
+
+#[test]
+#[ignore = "uses isolated Linux namespaces with synthetic CLI messages"]
+fn private_recording_separates_visible_io_from_feedback_and_internal_events() {
+    let events = r#"
+case " $* " in *" --json "*) ;; *) exit 12 ;; esac
+test ! -e /recordings
+echo stderr-marker >&2
+echo '{"type":"item.completed","item":{"type":"reasoning","text":"hidden-marker"}}'
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"Visible message","private":"hidden-marker"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":13,"output_tokens":4,"secret":"hidden-marker"}}'
+"#;
+    let program = PEER.replace("while [", &format!("{events}\nwhile ["));
+    let study = Study::with_program(&format!(
+        "{program}\necho 'malformed response' > \"$output\"\n"
+    ))
+    .with_recording();
+    assert_eq!(
+        success(study.command("verify").output().unwrap())["record_sessions"],
+        true
+    );
+    let child = study.launch();
+    fails(child.wait_with_output().unwrap(), "invalid_outcome");
+    let read = |n: usize, name: &str| {
+        fs::read_to_string(study.file(&format!("recordings/{n}/{name}"))).unwrap()
+    };
+    for n in 1..=2 {
+        let logs = read(n, "events.jsonl");
+        assert!(
+            logs.contains("Visible message")
+                && !logs.contains("hidden-marker")
+                && !logs.contains("stderr-marker")
+        );
+        assert_eq!(logs.lines().count(), 2);
+        let input: Value = serde_json::from_str(&read(n, "input.json")).unwrap();
+        let output: Value = serde_json::from_str(&read(n, "output.json")).unwrap();
+        assert_eq!(input["generation"], n);
+        assert_eq!(
+            output["summary"]["usage"],
+            json!({"input_tokens":13,"output_tokens":4})
+        );
+        assert_eq!(output["summary"]["requests"], 1);
+        assert!(!input.to_string().contains("lease_id"));
+        if n == 1 {
+            assert_eq!(input["stdin"], include_str!("../fixtures/m7-v1/brief.md"));
+            assert_eq!(input["workspace"]["notes"], json!({}));
+            assert_eq!(output["message"], "ok\n");
+        } else {
+            let envelope = fs::read_to_string(study.file("envelope-2.json")).unwrap();
+            assert!(input["stdin"].as_str().unwrap().ends_with(&envelope));
+            assert_eq!(output["message"], "malformed response\n");
+            assert_eq!(output["workspace"]["notes"]["started"], "started\n");
+        }
+    }
+    let report = fs::read_to_string(study.file("report.json")).unwrap();
+    for secret in [
+        "malformed response",
+        "Visible message",
+        "hidden-marker",
+        "CANARY",
+        "stderr-marker",
+    ] {
+        assert!(!report.contains(secret));
+    }
+    let report: Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["decisions"]["accepted_feedback"], 0);
+    assert_eq!(report["recordings"].as_array().unwrap().len(), 2);
+    study.dispose();
 }
 
 #[test]
 #[ignore = "one real hour, isolated script and local socket only"]
 fn full_hour_sealed_study_with_offline_peer() {
     const SCRIPT: &str = include_str!("../src/observer/delivery/replay/standin.sh");
-    let study = Study::with_limit(SCRIPT, 8);
+    let study = Study::with_limit(SCRIPT, 8).with_recording();
     let pins = success(study.command("verify").output().unwrap());
     assert_eq!(pins["max_requests"], 8);
     let gateway = study.serve_for(6, Duration::from_secs(3600));
@@ -615,6 +696,15 @@ fn full_hour_sealed_study_with_offline_peer() {
     let time = settings["elapsed_ms"].as_u64().unwrap();
     assert!((3588000..3600000).contains(&time));
     assert_eq!(settings["requests"], 6);
+    assert_eq!(settings["record_sessions"], true);
+    assert_eq!(report["recordings"].as_array().unwrap().len(), 6);
+    for n in 1..=6 {
+        let path = study.file(&format!("recordings/{n}"));
+        for file in ["input.json", "events.jsonl", "output.json"] {
+            assert!(path.join(file).is_file());
+        }
+        assert!(path.join(format!("tools-{n}.json")).is_file());
+    }
     let decisions = &report["decisions"];
     assert_eq!(decisions["scheduled_scans"], 10080);
     assert_eq!(decisions["virtual_seconds"], 604800);

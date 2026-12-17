@@ -52,6 +52,91 @@ def local_tool(tool):
     return tool.get("type") in ("function", "custom")
 
 
+def restrict_tools(request):
+    # Newer clients can also advertise tools inside the input. A study
+    # has exactly one actor. It has no support for delegation or outreach.
+    def permitted_tools(tools):
+        if not all(map(local_tool, tools)):
+            raise PermissionError()
+        result = []
+        for tool in tools:
+            if tool.get("name") in ("collaboration", "spawn_agent", "request_user_input_async",
+                                   "send_message_to_user_async", "list_agent_models"):
+                continue
+            if tool["type"] == "namespace":
+                tool["tools"] = permitted_tools(tool["tools"])
+                if not tool["tools"]:
+                    continue
+            result.append(tool)
+        return result
+
+    if "tools" in request:
+        request["tools"] = permitted_tools(request["tools"])
+    items = request.get("input", [])
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and item.get("type") == "additional_tools":
+                item["tools"] = permitted_tools(item.get("tools", []))
+
+
+class Calls:
+    """Keep just observable calls and their textual results, once per call.
+
+    The client can repeat every preceding item with every request. Keep the
+    upstream IDs in memory only. Do not serialize the general input array.
+    """
+    def __init__(self):
+        self.ids = {}
+        self.seen = set()
+        self.size = 0
+
+    def save(self, request, number):
+        generation = settings.get("record_generation")
+        if generation is None:
+            return
+        rows = []
+        for item in request.get("input", []):
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("type")
+            if kind not in ("function_call", "custom_tool_call", "function_call_output",
+                            "custom_tool_call_output"):
+                continue
+            key = item.get("call_id")
+            if not isinstance(key, str) or (key, kind) in self.seen:
+                continue
+            self.seen.add((key, kind))
+            local = self.ids.setdefault(key, len(self.ids) + 1)
+            event = {"call": local, "type": kind}
+            if kind.endswith("_output"):
+                output = item.get("output")
+                if isinstance(output, str):
+                    event["output"] = output
+                elif isinstance(output, list):
+                    event["output"] = [v["text"] for v in output if isinstance(v, dict)
+                                       and v.get("type") in ("input_text", "output_text")
+                                       and isinstance(v.get("text"), str)]
+                    event["omitted_parts"] = len(output) - len(event["output"])
+            else:
+                for field in ("namespace", "name", "arguments", "input"):
+                    if isinstance(item.get(field), str):
+                        event[field] = item[field]
+            rows.append(event)
+        entry = json.dumps({"request": number, "utc_ns": time.time_ns(),
+                            "events": rows}, ensure_ascii=False).encode()
+        self.size += len(entry)
+        if self.size > 32 * 1024 * 1024:
+            raise ValueError()
+        path = run / "recordings" / str(generation) / ("tools-%d.json" % number)
+        with path.open("xb") as out:
+            out.write(entry)
+            out.flush()
+            os.fsync(out.fileno())
+
+
+calls = Calls()
+
+
 class Endpoint(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -73,10 +158,16 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
                 or request.get("reasoning", {}).get("effort", settings["effort"]) != settings["effort"]
                 or request.get("background")
                 or request.get("store")
-                or not all(local_tool(tool) for tool in request.get("tools", []))
                 or not permitted()
             ):
                 return self.send_error(403)
+            restrict_tools(request)
+            data = json.dumps(request, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+            size = len(data)
+            if size > 16 * 1024 * 1024:
+                return self.send_error(413)
+        except PermissionError:
+            return self.send_error(403)
         except (ValueError, AttributeError, TypeError, RecursionError):
             return self.send_error(400)
         if settings["socket"] is None:
@@ -92,6 +183,13 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
             if meter.write(b"+") != 1:
                 return self.send_error(503)
             os.fsync(meter.fileno())
+            number = meter.tell()
+        try:
+            calls.save(request, number)
+        except (OSError, ValueError, RecursionError, TypeError):
+            # The reservation is spent. A missing private record must not
+            # silently turn into an unobserved model request or a retry.
+            os._exit(124)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as upstream:
             upstream.settimeout(180)
             upstream.connect(settings["socket"])
@@ -112,7 +210,7 @@ with http.server.HTTPServer(("127.0.0.1", 8715), Endpoint) as server:
         sys.exit(124)
     # Inner PID 1 cannot see the server, settings, control files or host.
     child = subprocess.Popen([
-        "/usr/bin/unshare", "--pid", "--fork", "--kill-child=KILL",
+        "/usr/bin/unshare", "--mount", "--pid", "--fork", "--kill-child=KILL",
         "/bin/sh", "-e", "sandbox.sh", *sys.argv[1:]
     ])
     while child.poll() is None:

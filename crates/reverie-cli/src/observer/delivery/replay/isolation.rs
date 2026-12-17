@@ -20,6 +20,45 @@ pub(super) const STAND_IN: &str = include_str!("standin.sh");
 pub(super) struct Invocation {
     scratch: TempDir,
     pub command: Command,
+    pub input: String,
+}
+
+// These are the three helpers needed by the standalone Linux distribution.
+// Never make the installation tree or the host's Codex home visible.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Helpers {
+    bwrap: String,
+    rg: String,
+    code_mode_host: String,
+}
+
+impl Helpers {
+    pub fn check(&self, program: &Path, destination: Option<&Path>) -> io::Result<()> {
+        let package = program
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| io::Error::other("invalid_codex_package"))?;
+        for (name, pin) in [
+            ("codex-resources/bwrap", &self.bwrap),
+            ("codex-path/rg", &self.rg),
+            ("bin/codex-code-mode-host", &self.code_mode_host),
+        ] {
+            let source = package.join(name);
+            let actual = if let Some(base) = destination {
+                let mut out = fs::File::create_new(base.join(source.file_name().unwrap()))?;
+                let actual = digest(&source, &mut out)?;
+                out.set_permissions(fs::Permissions::from_mode(0o500))?;
+                actual
+            } else {
+                digest(&source, io::sink())?
+            };
+            if actual != *pin {
+                return Err(io::Error::other("codex_helper_changed"));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn digest(path: &Path, mut dest: impl Write) -> io::Result<String> {
@@ -55,6 +94,7 @@ pub(super) enum Adapter<'a> {
     Approved {
         path: &'a Path,
         sha256: &'a str,
+        helpers: Option<&'a Helpers>,
         socket: &'a Path,
         limit: u64,
         expires: u64,
@@ -71,6 +111,7 @@ impl Invocation {
         model: &str,
         effort: &str,
         envelope: Option<&Envelope>,
+        record: Option<u64>,
     ) -> io::Result<Self> {
         let scratch = tempfile::Builder::new()
             .prefix("session-")
@@ -80,7 +121,14 @@ impl Invocation {
         fs::create_dir(base.join("reply"))?;
         let program = base.join("adapter");
         let mut file = fs::File::create_new(&program)?;
-        let provider = match adapter {
+        let standalone = matches!(
+            &adapter,
+            Adapter::Approved {
+                helpers: Some(_),
+                ..
+            }
+        );
+        let mut provider = match adapter {
             Adapter::Offline(script) => {
                 file.write_all(script.as_bytes())?;
                 serde_json::json!({"model":model,"effort":effort,"socket":null})
@@ -88,6 +136,7 @@ impl Invocation {
             Adapter::Approved {
                 path,
                 sha256,
+                helpers,
                 socket,
                 limit,
                 expires,
@@ -98,21 +147,30 @@ impl Invocation {
                 if digest(path, &mut file)? != sha256 {
                     return Err(io::Error::other("executable_changed"));
                 }
+                if let Some(helpers) = helpers {
+                    helpers.check(path, Some(base))?;
+                }
                 serde_json::json!({"model":model,"effort":effort,"socket":socket,"limit":limit,"from":from,
                     "expires":expires,"socket_id":socket_id,"approval":approval})
             }
         };
+        if let Some(generation) = record {
+            provider["record_generation"] = generation.into();
+        }
         fs::write(base.join("provider.json"), serde_json::to_vec(&provider)?)?;
         fs::write(base.join("provider.py"), include_str!("provider.py"))?;
         fs::write(base.join("sandbox.sh"), include_str!("sandbox.sh"))?;
         file.set_permissions(fs::Permissions::from_mode(0o500))?;
         fs::write(base.join("choice.json"), codex::SCHEMA)?;
-        let mut input = tempfile::tempfile_in(base)?;
+        let mut bytes = Vec::new();
         if let Some(env) = envelope {
-            codex::spark_input(&mut input, env)?;
+            codex::spark_input(&mut bytes, env)?;
         } else {
-            input.write_all(timeline::BRIEF.as_bytes())?;
+            bytes.extend_from_slice(timeline::BRIEF.as_bytes());
         }
+        let text = String::from_utf8(bytes).map_err(|_| io::Error::other("invalid_instruction"))?;
+        let mut input = tempfile::tempfile_in(base)?;
+        input.write_all(text.as_bytes())?;
         input.rewind()?;
         // If the controlling process itself dies, the namespace owner must
         // also exit. --kill-child then tears down both PID namespaces. The
@@ -141,13 +199,28 @@ impl Invocation {
             ])
             .arg(base)
             .arg(root.join("workspace"));
-        codex::arguments(&mut command, true, Some(model), Some(effort));
+        if standalone {
+            codex::base_arguments(&mut command, Some(model), Some(effort));
+            // A writable /work would include all released inputs. Restrict
+            // the CLI and its nested sandbox to the two dedicated mounts.
+            command.args([
+                "-c", r#"default_permissions="notebook""#,
+                "-c", r#"permissions.notebook.filesystem={":root"="read","/work/notes"="write","/work/drafts"="write","/reply"="deny"}"#,
+                "-c", r#"approval_policy="never""#,
+                "-c", "agents.max_depth=0","--disable","multi_agent",
+            ]);
+        } else {
+            codex::arguments(&mut command, true, Some(model), Some(effort));
+        }
         command.args(["-c",r#"model_provider="m7""#,"-c",
             r#"model_providers.m7={name="M7",base_url="http://127.0.0.1:8715/v1",wire_api="responses",request_max_retries=0,stream_max_retries=0}"#]);
         if envelope.is_some() {
             command.args(["--output-schema", "/choice.json"]);
         }
-        let answer = if envelope.is_some() {
+        if record.is_some() {
+            command.arg("--json");
+        }
+        let answer = if envelope.is_some() || record.is_some() {
             "/reply/answer.json"
         } else {
             "/dev/null"
@@ -157,7 +230,11 @@ impl Invocation {
             .stdin(input)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        Ok(Self { scratch, command })
+        Ok(Self {
+            scratch,
+            command,
+            input: text,
+        })
     }
 
     // The watchdog in the outer namespace also expires while the Rust
@@ -188,11 +265,14 @@ impl Invocation {
         }
     }
 
-    pub fn answer(scratch: &TempDir) -> io::Result<Completion> {
+    pub fn message(scratch: &TempDir, limit: usize) -> io::Result<String> {
         let root = Location::absolute(scratch.path(), false)?;
         let reply = files::child(&root.dir, "reply".as_ref(), false)?;
-        let text = files::read(&reply, "answer.json".as_ref(), 4096)?;
-        codex::parse_answer(&text)
+        files::read(&reply, "answer.json".as_ref(), limit)
+    }
+
+    pub fn answer(scratch: &TempDir) -> io::Result<Completion> {
+        codex::parse_answer(&Self::message(scratch, 4096)?)
     }
 
     pub fn into_parts(self) -> (Command, TempDir) {

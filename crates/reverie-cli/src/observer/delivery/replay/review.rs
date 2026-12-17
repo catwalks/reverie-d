@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::{Book, Documents, Poll, Run, timeline};
 use crate::files::{self, Location};
 
-#[derive(Default, PartialEq)]
+#[derive(Default, PartialEq, serde::Serialize)]
 pub(super) struct Snapshot {
     notes: Documents,
     drafts: Documents,
@@ -63,6 +63,14 @@ fn operation(from: &Documents, to: &Documents, id: &str) -> &'static str {
 }
 
 impl Snapshot {
+    pub fn workspace(root: &Location) -> io::Result<Value> {
+        let dir = files::child(&root.dir, "workspace".as_ref(), false)?;
+        let mut snapshot = serde_json::to_value(Self::read(root)?)?;
+        snapshot["released"] = serde_json::to_value(read_area(&dir, "released")?)?;
+        snapshot["guide"] = json!(files::read(&dir, "GUIDE.md".as_ref(), 16384)?);
+        Ok(snapshot)
+    }
+
     pub fn read(root: &Location) -> io::Result<Self> {
         let dir = files::child(&root.dir, "workspace".as_ref(), false)?;
         Ok(Self {

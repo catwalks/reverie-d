@@ -9,6 +9,8 @@ mod closeout;
 #[cfg(target_os = "linux")]
 mod isolation;
 mod ledger;
+#[cfg(target_os = "linux")]
+mod recording;
 mod report;
 #[cfg(target_os = "linux")]
 mod review;
