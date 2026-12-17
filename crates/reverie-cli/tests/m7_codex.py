@@ -85,12 +85,14 @@ def fake_companion():
     assert not (Path.home()/".codex").exists()
     assert set(os.environ) <= {"PATH", "HOME", "LC_CTYPE"}
     source, dest = sys.stdin.buffer, sys.stdout.buffer
-    dest.write(b"ready\n")
+    dest.write(b"m7-v2\n")
     dest.flush()
     for index in range(1, 5):
         size = int.from_bytes(source.read(4), "big")
         assert 0 < size <= 16 * 1024 * 1024
         result = response(json.loads(source.read(size)), index)
+        # Identical SSE framing with standard, missing and generic labels.
+        dest.write([b"E", b"M", b"P", b"B"][index-1])
         for part in (result[:7], result[7:]):
             dest.write(len(part).to_bytes(4, "big") + part)
         dest.write(bytes(4))
@@ -216,8 +218,10 @@ def test_with_local_cli(base, via_gateway):
         for path in frames:
             raw = path.read_text()
             assert all(key not in raw for key in ["withheld", "test_response_", "test_call_"])
-            request, item, done = map(json.loads, raw.splitlines())
+            request, transport, item, done = map(json.loads, raw.splitlines())
             assert request["type"] == "request" and request["model"] == MODEL
+            assert transport["type"] == "transport" and transport["http"] == 200
+            assert transport["media"] == ["event_stream", "missing", "text", "binary"][request["number"]-1]
             assert request["effort"] == "medium" and request["utc_ns"] <= done["utc_ns"]
             assert done["type"] == "completed" and done["usage"]["total_tokens"] == 123
             if item["type"] == "message":

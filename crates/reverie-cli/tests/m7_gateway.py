@@ -1,7 +1,9 @@
 """Offline gateway checks. The only executable peer is the embedded shell fixture."""
+import contextlib
 import hashlib
 import http.client
 import importlib.util
+import io
 import json
 from pathlib import Path
 import socket
@@ -12,7 +14,7 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 CLI = Path(__file__).resolve().parents[1]
 BINARY = Path(sys.argv.pop(1)).resolve()
@@ -146,20 +148,68 @@ if grep -qE 'withheld|synthetic-token' /tmp/header /tmp/event; then exit 14; fi'
 
     def test_stream_model_and_completion_are_checked_without_recording(self):
         peer = self.open()
+        created = (b": keepalive\n\nevent: response.created\ndata: {\"type\":\"response.created\",\r\n"
+                   b'data: "response":{"model":"offline-model"}}\r\n\r\n')
+        done = b'data: {"type":"response.completed","response":{"model":"offline-model"}}\n\n'
+        marker = b'data: [DONE]\n\n'
+        missing = b'data: {"type":"response.completed","response":{"status":"completed"}}\n\n'
+        for body in (created, created + created + done, done[:-1], done + done, done + b'unexpected\n',
+                     marker + done, done + marker + marker, done + marker + created,
+                     created + done.replace(b'offline-model', b'other'),
+                     created + b'data: {"type":"response.failed"}\n\n' + done,
+                     created + missing.replace(b'"status":"completed"', b'"status":"incomplete"'),
+                     missing, created.replace(b'response.created', b'response.other') + missing,
+                     done.replace(b'"model"', b'"headers":{"OpenAI-Model":"other"},"model"'),
+                     done.replace(b'"model"', b'"model":"offline-model","model"'),
+                     b'event: response.failed\n' + done, b'{}', b'<html>bad</html>'):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                gateway.Exchange(peer).validate(io.BytesIO(body))
+        nested = missing.replace(b'"status"', b'"headers":{"X-OpenAI-Model":["offline-model"]},"status"')
+        for body in (nested, created + missing, done.replace(b'offline-model', b'offline-model-2026-01-01')):
+            with self.subTest(body=body):
+                gateway.Exchange(peer).validate(io.BytesIO(body))
         stream = gateway.Exchange(peer)
         self.assertIsNone(stream.file)
-        stream.feed(b": keepalive\n\nevent: response.created\ndata: {\"type\":\"response.created\",")
-        stream.feed(b'\"response\":{\"model\":\"offline-model\"}}\r\n')
-        self.assertFalse(stream.complete)
-        with self.assertRaises(ValueError):
-            stream.feed(b'data: {"type":"response.completed","response":{"model":"other"}}\n')
-        self.assertFalse(stream.complete)
-        stream.feed(b'data: {"type":"response.completed","response":{"model":"offline-model"}}\n')
+        for body in (created, missing):
+            with self.assertRaises(ValueError):
+                stream.validate(io.BytesIO(body))
+        stream.validate(io.BytesIO(created + done + marker))
         self.assertTrue(stream.complete)
         with self.assertRaises(ValueError):
-            stream.feed(b'data: {"type":"response.completed","response":{}}\n')
+            stream.validate(io.BytesIO(done))
         stream.close()
         self.assertFalse(self.run.exists())
+
+    def test_only_verified_sse_reaches_the_writer_and_invalid_bytes_are_not_recorded(self):
+        peer = self.open()
+        self.reservation()
+        peer.policy["record_sessions"] = True
+        peer.lease, request = peer.reserve(b'{"model":"offline-model"}')
+        path = self.run/"recordings/1"
+        path.mkdir(mode=0o700, parents=True)
+        (path/"tools-1.json").write_bytes(b"{}")
+        target = path/"response-1.jsonl"
+        valid = b'data: {"type":"response.completed","response":{"model":"offline-model"}}\n\n'
+        hidden = (b'data: {"type":"response.output_item.done","item":{"type":"message",'
+                  b'"role":"assistant","content":[{"type":"output_text","text":"withheld"}]}}\n\n')
+        for code, body in [(b"H", valid), (b"J", b'{"error":"withheld"}'),
+                           (b"E", hidden), (b"O", b"<html>withheld</html>\n"), (b"M", valid*2),
+                           (b"B", hidden + valid.replace(b"offline-model", b"unapproved"))]:
+            handler = Mock(spec=gateway.Handler)
+            handler.wfile = io.BytesIO()
+            child = Mock(stdin=io.BytesIO(),
+                         stdout=io.BytesIO(code + len(body).to_bytes(4, "big") + body + bytes(4)))
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                with contextlib.closing(gateway.Exchange(peer)) as exchange:
+                    gateway.Handler.stream_chatgpt(handler, peer, child, request, exchange)
+            handler.send_response.assert_not_called()
+            self.assertEqual(handler.wfile.getvalue(), b"")
+            data = target.read_bytes()
+            self.assertNotIn(b"withheld", data)
+            self.assertEqual([json.loads(line)["type"] for line in data.splitlines()],
+                             ["request", "transport", "unverified"])
+            target.unlink()
+        self.upstream.assert_not_called()
 
     def test_a_current_lease_and_one_distinct_reservation_per_request_are_required(self):
         peer = self.open()

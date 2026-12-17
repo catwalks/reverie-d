@@ -9,6 +9,7 @@ import getpass
 import hashlib
 from http.client import HTTPSConnection
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -55,15 +56,14 @@ class Finished(BaseException):
 
 
 class Exchange:
-    """Optional per-request cross-check on the CLI's session-level totals.
+    """Validate one complete response and optionally record visible fields.
 
     Read complete SSE data fields in memory. Never save raw frames, IDs,
-    private reasoning, error descriptions or upstream metadata.
+    private reasoning, error descriptions or raw headers.
     """
 
     def __init__(self, server):
         self.file = None
-        self.line = bytearray()
         self.model = server.policy["model"]
         self.complete = False
         if server.policy.get("record_sessions") is True:
@@ -82,50 +82,117 @@ class Exchange:
     def close(self):
         if self.file:
             with self.file:
+                if not self.complete:
+                    self.save("unverified")
                 os.fsync(self.file.fileno())
 
-    def feed(self, chunk):
-        self.line.extend(chunk)
-        while (end := self.line.find(b"\n")) >= 0:
-            line = bytes(self.line[:end]).strip()
-            del self.line[:end + 1]
-            if not line.startswith(b"data:"):
+    def transport(self, code):
+        media = {b"E": "event_stream", b"P": "text", b"B": "binary", b"J": "json",
+                 b"M": "missing", b"H": "html", b"O": "other"}
+        require(code in media)
+        self.save("transport", http=200, media=media[code])
+        require(code != b"H")
+
+    def reported_model(self, event, response):
+        # Codex can also receive the effective model in event headers.
+        # Refuse conflicting reports even when the request used the right slug.
+        reported = []
+        if "model" in response:
+            reported.append(response["model"])
+        for data in (response, event):
+            for name, value in (data.get("headers") or {}).items():
+                if name.lower() in ("openai-model", "x-openai-model"):
+                    reported.extend(value if isinstance(value, list) else [value])
+        for actual in reported:
+            require(isinstance(actual, str))
+            require(re.fullmatch(re.escape(self.model) + r"(?:-\d{4}-\d\d-\d\d)?", actual, re.ASCII))
+        return reported[0] if reported else None
+
+    def validate(self, stream):
+        # Codex consumes SSE, including events split across transport chunks.
+        # No partial answer, ordinary JSON, HTML, or unverified model reaches
+        # the CLI. Never write a raw body to disk, even for rejected replies.
+        require(not self.complete)
+        event_name = None
+        parts = []
+        confirmed = None
+        created = False
+        completed = None
+        ended = False
+        visible = []
+        for line in stream:
+            require(line.endswith(b"\n"))
+            line = line.removesuffix(b"\n").removesuffix(b"\r")
+            require(b"\r" not in line)
+            if line.startswith(b":"):
                 continue
-            data = line[5:].strip()
-            if not data or data == b"[DONE]":
+            if line:
+                require(not ended)
+                field, sep, value = line.partition(b":")
+                require(sep and field in (b"event", b"data", b"id", b"retry"))
+                if field == b"event":
+                    require(event_name is None)
+                    event_name = value.strip().decode()
+                if field == b"data":
+                    require(len(parts) < 65536)
+                    parts.append(value.removeprefix(b" "))
                 continue
-            event = json.loads(data, object_pairs_hook=unique)
+            if not parts:
+                require(event_name is None)
+                continue
+            data = b"\n".join(parts)
+            parts.clear()
+            if data == b"[DONE]":
+                require(completed is not None and event_name is None)
+                ended = True
+                continue
+            event = json.loads(data.decode(), object_pairs_hook=unique)
+            require(isinstance(event, dict))
             kind = event.get("type")
+            require(event_name in (None, kind) and completed is None)
+            event_name = None
+            require(isinstance(kind, str) and kind.startswith("response."))
+            require(kind not in ("response.failed", "response.incomplete", "response.error"))
+            response = event.get("response") or {}
+            require(isinstance(response, dict) and not event.get("error") and not response.get("error"))
+            actual = self.reported_model(event, response)
             if kind in ("response.created", "response.completed"):
-                response = event["response"]
-                actual = response.get("model")
-                if actual:
-                    require(re.fullmatch(re.escape(self.model) + r"(?:-\d{4}-\d\d-\d\d)?", actual))
-                if kind == "response.completed":
-                    require(not self.complete)
-                    self.complete = True
-                    usage = response.get("usage") or {}
-                    counts = {}
-                    for key in ("input_tokens", "output_tokens", "total_tokens"):
-                        if type(usage.get(key)) is int and usage[key] >= 0:
-                            counts[key] = usage[key]
-                    for section, key in (("input_tokens_details", "cached_tokens"),
-                                         ("output_tokens_details", "reasoning_tokens")):
-                        value = (usage.get(section) or {}).get(key)
-                        if type(value) is int and value >= 0:
-                            counts[key] = value
-                    self.save("completed", model=actual, usage=counts)
+                require(response)
+                confirmed = actual or confirmed
+                if kind == "response.created":
+                    require(not created)
+                    created = True
+                else:
+                    require(response.get("status", "completed") == "completed")
+                    require(not response.get("incomplete_details"))
+                    completed = response
             elif kind == "response.output_item.done" and self.file:
                 item = event["item"]
                 what = item.get("type")
                 if what in ("function_call", "custom_tool_call"):
-                    self.save(what, **{k: item[k] for k in ("namespace", "name", "arguments", "input")
-                                       if isinstance(item.get(k), str)})
+                    fields = {k: item[k] for k in ("namespace", "name", "arguments", "input")
+                              if isinstance(item.get(k), str)}
+                    visible.append((what, fields))
                 elif (what == "message" and item.get("role") == "assistant"
                       and item.get("phase") in (None, "commentary", "final_answer")):
                     content = [part["text"] for part in item["content"]
                                if part.get("type") == "output_text" and isinstance(part.get("text"), str)]
-                    self.save("message", phase=item.get("phase"), text=content)
+                    visible.append(("message", dict(phase=item.get("phase"), text=content)))
+        require(completed is not None and confirmed and not parts and event_name is None)
+        usage = completed.get("usage") or {}
+        counts = {}
+        for key in ("input_tokens", "output_tokens", "total_tokens"):
+            if type(usage.get(key)) is int and usage[key] >= 0:
+                counts[key] = usage[key]
+        for section, key in (("input_tokens_details", "cached_tokens"),
+                             ("output_tokens_details", "reasoning_tokens")):
+            value = (usage.get(section) or {}).get(key)
+            if type(value) is int and value >= 0:
+                counts[key] = value
+        for what, fields in visible:
+            self.save(what, **fields)
+        self.save("completed", model=confirmed, usage=counts)
+        self.complete = True
 
 
 @contextlib.contextmanager
@@ -148,7 +215,7 @@ def chatgpt(executable, digest, policy):
                               stderr=subprocess.DEVNULL, cwd="/", env=env,
                               pass_fds=(file.fileno(),)) as process:
             try:
-                require(process.stdout.readline(7) == b"ready\n")
+                require(process.stdout.readline(7) == b"m7-v2\n")
                 yield process
             finally:
                 if process.poll() is None:
@@ -312,26 +379,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
         require(server.active() == server.lease)
         process.stdin.write(len(body).to_bytes(4, "big") + body)
         process.stdin.flush()
-        size = 0
+        exchange.transport(process.stdout.read(1))
+        stream = io.BytesIO()
         while True:
             header = process.stdout.read(4)
             require(len(header) == 4)
             count = int.from_bytes(header, "big")
             if count == 0:
-                exchange.feed(b"\n")
-                require(size > 0 and exchange.complete)
-                return
-            require(count <= 65536 and size + count <= 32 * 1024 * 1024)
+                break
+            require(count <= 65536 and stream.tell() + count <= 32 * 1024 * 1024)
             data = process.stdout.read(count)
             require(len(data) == count and server.active() == server.lease)
-            exchange.feed(data)
-            if not size:
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Connection", "close")
-                self.end_headers()
-            self.wfile.write(data)
-            size += count
+            stream.write(data)
+        stream.seek(0)
+        exchange.validate(stream)
+        require(server.active() == server.lease)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(stream.tell()))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(stream.getbuffer())
 
 
 def main():

@@ -61,24 +61,58 @@ fn permitted(body: &[u8]) -> bool {
         })
 }
 
-fn check(response: &Response, mime: &str) -> Result<(), u8> {
+fn check_status(response: &Response) -> Result<(), u8> {
     match response.status() {
-        StatusCode::OK => (),
-        StatusCode::BAD_REQUEST => return Err(40),
-        StatusCode::UNAUTHORIZED => return Err(41),
-        StatusCode::FORBIDDEN => return Err(43),
-        StatusCode::TOO_MANY_REQUESTS => return Err(49),
-        _ => return Err(50),
+        StatusCode::OK => Ok(()),
+        StatusCode::BAD_REQUEST => Err(40),
+        StatusCode::UNAUTHORIZED => Err(41),
+        StatusCode::FORBIDDEN => Err(43),
+        StatusCode::TOO_MANY_REQUESTS => Err(49),
+        _ => Err(50),
     }
-    if response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|s| s.to_str().ok())
-        .and_then(|s| s.split(';').next())
-        .map(str::trim)
-        != Some(mime)
+}
+
+// A header is a diagnostic, not a substitute for validating the event
+// stream. Only this fixed classification crosses the process boundary.
+fn media_class(value: Option<&header::HeaderValue>) -> u8 {
+    let Some(value) = value else { return b'M' };
+    let Ok(raw) = value.to_str() else { return b'O' };
+    match raw
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
     {
-        return Err(51);
+        "text/event-stream" => b'E',
+        "application/json" => b'J',
+        "text/plain" => b'P',
+        "application/octet-stream" => b'B',
+        "text/html" => b'H',
+        _ => b'O',
+    }
+}
+
+// Codex can report a different effective model through HTTP headers.
+// Allow the requested slug and its dated releases. Keep raw values here.
+fn check_model(headers: &header::HeaderMap) -> Result<(), u8> {
+    for name in ["openai-model", "x-openai-model"] {
+        for value in headers.get_all(name) {
+            let model = value.to_str().map_err(|_| 52u8)?;
+            if model == MODEL {
+                continue;
+            }
+            let suffix = model.strip_prefix(MODEL).ok_or(52u8)?.as_bytes();
+            if suffix.len() != 11
+                || !suffix.iter().enumerate().all(|(i, c)| match i {
+                    0 | 5 | 8 => *c == b'-',
+                    _ => c.is_ascii_digit(),
+                })
+            {
+                return Err(52);
+            }
+        }
     }
     Ok(())
 }
@@ -90,7 +124,10 @@ async fn catalog(client: &Client) -> Result<(), u8> {
         .send()
         .await
         .map_err(|_| 30u8)?;
-    check(&res, "application/json")?;
+    check_status(&res)?;
+    if media_class(res.headers().get(header::CONTENT_TYPE)) != b'J' {
+        return Err(51);
+    }
     let mut data = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(|_| 31u8)? {
         if data.len() + chunk.len() > 16 * MIB {
@@ -104,9 +141,9 @@ async fn catalog(client: &Client) -> Result<(), u8> {
     Ok(())
 }
 
-// A big-endian byte count precedes every request and streamed response
-// chunk. A zero-length chunk denotes EOF. Suppress all upstream headers,
-// errors and account metadata. The gateway closes the pipe on revocation.
+// A response starts with its media class. A big-endian byte count
+// precedes each chunk. Zero denotes EOF. The gateway validates the entire
+// SSE response before releasing any bytes to the actor.
 async fn forward(client: &Client, data: Vec<u8>, output: &mut impl Write) -> Result<(), u8> {
     if !permitted(&data) {
         return Err(35);
@@ -119,7 +156,12 @@ async fn forward(client: &Client, data: Vec<u8>, output: &mut impl Write) -> Res
         .send()
         .await
         .map_err(|_| 36u8)?;
-    check(&res, "text/event-stream")?;
+    check_status(&res)?;
+    check_model(res.headers())?;
+    output
+        .write_all(&[media_class(res.headers().get(header::CONTENT_TYPE))])
+        .and_then(|_| output.flush())
+        .map_err(|_| 39u8)?;
     let mut size = 0;
     while let Some(chunk) = res.chunk().await.map_err(|_| 37u8)? {
         size += chunk.len();
@@ -234,7 +276,7 @@ async fn run() -> Result<(), u8> {
     let mut input = std::io::stdin().lock();
     let mut output = std::io::stdout().lock();
     output
-        .write_all(b"ready\n")
+        .write_all(b"m7-v2\n")
         .and_then(|_| output.flush())
         .map_err(|_| 17u8)?;
     // Keep the gateway bound at the cap so the supervisor can finish
@@ -260,6 +302,41 @@ async fn main() -> ExitCode {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn header_diagnostics_discard_parameters_and_unrecognized_values() {
+        assert_eq!(media_class(None), b'M');
+        for (mime, expected) in [
+            ("Text/Event-Stream ; charset=utf-8", b'E'),
+            ("Application/JSON", b'J'),
+            ("text/plain; private=withheld", b'P'),
+            ("text/html", b'H'),
+            ("application/octet-stream", b'B'),
+            ("application/withheld", b'O'),
+        ] {
+            assert_eq!(
+                media_class(Some(&header::HeaderValue::from_static(mime))),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn a_conflicting_http_model_blocks_the_body() {
+        let mut headers = header::HeaderMap::new();
+        assert_eq!(check_model(&headers), Ok(()));
+        headers.insert("openai-model", MODEL.parse().unwrap());
+        headers.insert(
+            "X-OpenAI-Model",
+            format!("{MODEL}-2026-10-10").parse().unwrap(),
+        );
+        assert_eq!(check_model(&headers), Ok(()));
+        for other in ["different", "gpt-6.2-sol-2026-12-xy", "gpt-6.2-sol-extra"] {
+            let mut conflict = headers.clone();
+            conflict.append("OpenAI-Model", other.parse().unwrap());
+            assert_eq!(check_model(&conflict), Err(52));
+        }
+    }
 
     #[test]
     fn frames_are_bounded_before_reading_or_forwarding_the_body() {
