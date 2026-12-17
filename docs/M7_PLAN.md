@@ -2,7 +2,9 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**Two full weeks completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. The [128-phrase comparison](M7C_LEXICON_128.md) covers an interrupted study and a complete fresh week with shorter phrases. No memory change matched the new cards. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. All study approvals are consumed.
+**Three real sparks delivered and reviewed · 2026-12-17.** The [controlled study](M7C_LINKED.md) recorded three accepted outcomes, three voluntary notes and no changes to the approved cards. A note affected later scores. No note changed the winning card.
+
+**Earlier weeks.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. The [128-phrase comparison](M7C_LEXICON_128.md) covers an interrupted study and a complete fresh week with shorter phrases. No memory change matched the new cards. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. All study approvals are consumed.
 
 ## What we want to learn
 
@@ -115,7 +117,7 @@ Count a distinct multiword alias once after normalization. Exclude cross-card am
 
 ### Controlled delivery study
 
-The owner requested a full cycle using deliberately matching material. Test what the writer receives and does after delivery. Use the [linked memory schedule](REPLAY.md#controlled-delivery-with-linked-memory) in a fresh study with the same isolated provider, real limits, private recording and independent review. Use three stable question IDs in place of an alias-count target. Release the synthetic observations on their predetermined dates. Advance the virtual clock without pacing waits between scans. There are no feeds in this variant.
+The [results and session review](M7C_LINKED.md) cover a full cycle using deliberately matching material. Test what the writer receives and does after delivery. Use the [linked memory schedule](REPLAY.md#controlled-delivery-with-linked-memory) in a fresh study with the same isolated provider, real limits, private recording and independent review. Use three stable question IDs in place of an alias-count target. Release the synthetic observations on their predetermined dates. Advance the virtual clock without pacing waits between scans. There are no feeds in this variant.
 
 Keep the normal score, claim, spark instructions and feedback rules. Rate each envelope before looking at the response. Distinguish an observation available in the workspace from a verified read. Distinguish a note edit, a proposed card edit, its approval and any later effect on the gate. A deliberately linked trigger supplies no evidence about natural matching quality.
 
