@@ -6,6 +6,8 @@
 
 **Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7b replay](REPLAY.md) exercises seven synthetic days and rehearses the M7c supervisor offline. The separate [routine trial](TRIAL.md) measures delivery and routine wake outcomes in an opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. [M8b–c](SERVICE.md) bound retries and add opt-in login services. [M8d](MAINTENANCE.md) pins study retention and supports explicit withdrawal and controlled migration. [M8e](QUALIFICATION.md) exercises login services and measures their resource use in synthetic homes. Network acquisition remains planned.
 
+**Proposed next experiment.** The [M9 plan](M9_PLAN.md) starts with an offline comparison of [agent-authored spark contracts](SPARK_CONTRACTS.md). The first change concerns the message inside a grant. Evidence inspection, observation scripts and semantic retrieval would follow separately.
+
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
 ---
@@ -42,7 +44,7 @@ Trust attaches to a reviewed card revision. Authors must deliberately approve te
     - *Somatic / Homeostatic Primitives*: `somatic/strain`, `somatic/stillness`, `somatic/change`
     - *Epistemic / Structural Primitives*: `epistemic/unresolved`, `epistemic/contradiction`, `epistemic/resonance`, `epistemic/recurrence`, `epistemic/novelty`, `epistemic/decay`
   - Unknowns may share `epistemic/novelty`. A shared label never establishes topic recurrence, independent support or eligibility by itself. An empty installation can stay quiet. The [resume scenario](SIMULATION.md) measures what additional cards contribute.
-  - After choosing `explore`, the waking agent may inspect a reference in its sandbox and author a new card. Approval is a separate step.
+  - The waking agent can draft a new card within its permitted workspace. Approval is a separate step. [Scoped reference inspection](SPARK_CONTRACTS.md#inspecting-evidence) is proposed.
 
 #### Lexicon Card Format (`lexicon/<id>.md`)
 Each entry is a readable Markdown file with YAML frontmatter that encodes both semantic anchors and pre-cortical tendencies:
@@ -119,6 +121,12 @@ Use approved read-only mirrors that exclude credentials. Restrict resolved paths
 
 On revocation, stop collection, invalidate references, remove affected support and pending exports, and rebuild derived state from still-authorized data. Keep only permitted audit metadata under its own retention policy.
 
+### 1.5 Proposed spark contracts
+
+The [M9 design](SPARK_CONTRACTS.md#who-controls-the-message) would extend the display boundary with separately reviewed wording and typed observations. A contract binds an approved card revision to a versioned view and message template. Keep it outside the current Markdown grammar. Pin the exact wording, declared fields and disclosure permissions. A contract can express a hypothesis or question. It cannot grant tools, change policy, admit a new source or serve as supporting evidence.
+
+The runtime supplies only bounded, verified fields from authorized observations. The previous agent's wording remains attributable and the evidence stays distinguishable from that wording. Treat both as data. Never render arbitrary script text, raw observations or source locators. Keep private comparisons, scripts and messages out of permanent audit exports.
+
 ---
 
 ## Layer 2 — Working history and candidate generation
@@ -162,6 +170,12 @@ Specify time-scaled process noise, range checks, normalization and a freshness d
 ### 2.5 Output
 
 Return supported singletons and coherent combinations with member IDs, source roots, original times and references. Keep alternatives for Layer 3. A single high preliminary activation must never hide an eligible runner-up or a physical emergency.
+
+### 2.6 Proposed observation scripts and semantic retrieval
+
+After assigning origin and time, make permitted observations available independently to explicit and lexical matching, [isolated scripts](SPARK_CONTRACTS.md#observation-scripts) and optional local semantic retrieval. A lexical miss must not hide an observation from the other two paths. The CLI would run isolated handlers and manage derived indexes. The deterministic core would validate the returned associations against supplied evidence and policy before using the shared gate.
+
+A script could select a card, a reviewed variant and supporting handles, update bounded state, request a recheck or stay quiet. A timer, program state, embedding and second path to an existing origin supply no independent support. Preserve the original channel and age. Enforce expiry and withdrawal across every path. Compare proposed candidates in shadow before considering any effect on delivery.
 
 ---
 
@@ -222,48 +236,40 @@ A single daemon holds the OS lock on `leases/active.lock` for its lifetime. It s
 
 ### 4.2 Spark envelope draft
 
-The [M4 envelope](../crates/reverie-core/src/projection/mod.rs) uses a numeric spark ID, epoch seconds, a core ID and a flat array of approved cards. It includes only memory references. The example below illustrates the proposed multi-channel format. Only the confirmed consumer receives the actionable delivery. Grant credentials travel separately and never appear in audit or inbox exports. This is the [resume example](SIMULATION.md) under simple decay. `fresh` marks evidence first observed during this decision. Channel records the original source even after replay.
+The [implemented envelope](../crates/reverie-core/src/projection/mod.rs) uses a numeric spark ID, epoch seconds, a core ID and a flat array of approved cards. Ordinary delivery includes only memory references. The separate [synthetic mixed experiment](REPLAY.md#timeline-and-authority) can include external support alongside selected memory. Only the confirmed consumer receives the actionable delivery. Grant credentials travel separately and never appear in audit or inbox exports. `fresh` marks evidence first observed during this decision. Channel records the original source even after replay.
+
+**Current format, synthetic example.** This illustrates the day-3 decision from the [linked week](M7C_LINKED.md) with example card wording and a synthetic reference. The [Codex adapter](../crates/reverie-cli/src/observer/delivery/harness/codex.rs) sends the fixed instruction followed by compact JSON. The expanded formatting below is for readability.
 
 ```json
 {
   "protocol": "reverie/v0.1",
-  "spark_id": "spk_01J9A",
-  "emitted_at": "2026-12-11T14:22:00Z",
+  "spark_id": 3,
+  "emitted_at": 1894150800,
   "wake_kind": "routine",
-  "cluster": {
-    "core": {
-      "lexicon_id": "loops/backup",
-      "kind": "open_loop",
-      "activation": 0.30,
-      "card_text": "Why does the nightly backup fail after sleep?"
-    },
-    "neighbors": [
-      {
-        "lexicon_id": "jobs/resume",
-        "activation": 0.80,
-        "coupling": "related",
-        "card_text": "Scheduled work can cross a suspend/resume boundary."
-      }
-    ]
-  },
-  "salience": { "score": 0.75, "effective_threshold": 0.70 },
+  "core": "fresh-case",
+  "cards": [
+    {
+      "lexicon_id": "fresh-case",
+      "kind": "epistemic",
+      "activation": 0.8,
+      "card_text": "Does the reasoning transfer to a new example? Compare the same people under both cues."
+    }
+  ],
+  "score": 0.8,
+  "effective_threshold": 0.7,
   "refs": [
     {
-      "ref_id": "ref_01J8A",
-      "lexicon_id": "loops/backup",
-      "channel": "noise_memory",
+      "ref_id": "ref_0000000000000000007",
+      "lexicon_id": "fresh-case",
+      "channel": "memory",
       "fresh": false
-    },
-    {
-      "ref_id": "ref_01J9B",
-      "lexicon_id": "jobs/resume",
-      "channel": "external",
-      "fresh": true
     }
   ],
   "allowed_outcomes": ["reflect", "explore", "reach_out", "dismiss", "defer"]
 }
 ```
+
+**Proposed M9 extension.** Compare the same envelope with an attributed [message and typed evidence](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) under a versioned opt-in protocol. Preserve `fresh` and distinguish it from [first observation since the previous completed spark](SPARK_CONTRACTS.md#what-changed-since-last-time). Render the reviewed template once. Bind the variant, content and authority to the grant after rechecking the underlying facts. Keep the offer limited to its ID and expiry. Existing consumers retain their current format.
 
 ### 4.3 One claim protocol for all transports
 
@@ -292,13 +298,13 @@ Stop writing before submitting terminal feedback. If a consumer may still be wri
 
 ## Layer 5 — Agent judgment and feedback
 
-M4 and M5 accept all five outcomes from fake writers or a supervised Codex session. The optional outbox records a local event with no message body. See the [implemented adapter](HARNESS.md) for current limits. Reference resolution, card proposals, authored outbox notes and pushes in the next two sections are future work.
+M4 and M5 accept all five outcomes from fake writers or a supervised Codex session. The optional outbox records a local event with no message body. See the [implemented adapter](HARNESS.md) for current limits. The [M7 supervisor](REPLAY.md#review-between-sessions) also supports independent review of card drafts. Reference resolution, contract and script review, authored outbox notes and pushes are future work.
 
 ### 5.1 Wake cycle
 
 1. Confirm the grant, load the identity and its boundaries, then inspect the approved cards and structured evidence in the envelope.
-2. Choose `reflect`, `explore`, `reach_out`, `dismiss` or `defer`. For `explore`, the agent may resolve a permitted `ref_id` in its own sandbox. `reverie ref show` labels all excerpts untrusted. The sandbox and tool permissions enforce isolation. Renew the grant during long work.
-3. The agent or human may propose a new card or promote a learned association. Apply the approval rules in §1.2. On reload retain unaffected state by stable card ID, invalidate pending work tied to old versions and drop dangling edges.
+2. Choose `reflect`, `explore`, `reach_out`, `dismiss` or `defer`. During an active grant the proposed [inspection operation](SPARK_CONTRACTS.md#inspecting-evidence) could return a permitted, bounded view for a winning reference. Renew the grant during long work.
+3. The agent or human may propose a new card. M9 would also allow optional drafts of contracts and observation scripts. Review exact revisions separately from feedback. On reload retain unaffected state by stable card ID, invalidate pending work tied to old versions and drop dangling edges.
 4. Finish any identity commit and stop all writing before submitting feedback. The daemon uses the accepted grant to determine the affected cards. External actions and local feedback are separate commits.
 
 ### 5.2 Proposed `reach_out` outbox extensions
@@ -369,7 +375,7 @@ Planned runtime commands
 
 - `reverie temperament reseed --seed <new_seed>`: Regenerates endocrine temperament parameters deterministically without touching `lexicon/` or `state.db`.
 - Future status fields include endocrine state and optional learned edges.
-- `reverie ref show <ref_id>` would resolve a permitted, unexpired reference during sandboxed exploration.
+- `reverie ref show <ref_id>` is a possible CLI for the proposed read-only `inspect(ref)` operation. A reference alone would convey no authority.
 
 ---
 
@@ -465,5 +471,6 @@ $REVERIE_HOME/
 6. **[External observation](SOURCES.md) — implemented for local snapshots.** Test feed lineage and revocation independently.
 7. **[Physical observation](SOMATIC.md) — implemented for one RAM metric.** Verify sustained direct measurements independently of card gains. Live emergency delivery remains disabled.
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
-9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Compare authorized sources before delivery and collect independent judgments. Both M7b pilot rounds ended early. The [revised M7 plan](M7_PLAN.md) reached [offline verification](M7_READINESS.md). The real experiment awaits approval.
+9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Both M7b pilot rounds ended early. The [revised M7 plan](M7_PLAN.md) reached [offline verification](M7_READINESS.md) and [three supervised deliveries](M7C_LINKED.md). All study approvals are consumed.
 10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. The [user service](SERVICE.md) can launch a recovery worker at login and bounds unexpected exits outside a poll. [Maintenance](MAINTENANCE.md) can finish due cleanup before restarting.
+11. **[Agent-authored messages and observers](M9_PLAN.md) — proposed.** Compare messages at fixed delivery points, test scoped inspection, then evaluate isolated scripts and semantic retrieval separately. A future supervised study would trace voluntary changes across sessions.

@@ -4,6 +4,8 @@
 
 **Three real sparks delivered and reviewed · 2026-12-17.** The [controlled study](M7C_LINKED.md) recorded three accepted outcomes, three voluntary notes and no changes to the approved cards. A note affected later scores. No note changed the winning card.
 
+**M7c is closed.** This page records the protocol used for those studies. The proposed [M9 plan](M9_PLAN.md) takes the linked week as a baseline for comparing what reaches the agent. It starts offline. No prior study, identity, recording permission or launch allowance carries forward.
+
 **Earlier weeks.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. The [128-phrase comparison](M7C_LEXICON_128.md) covers an interrupted study and a complete fresh week with shorter phrases. No memory change matched the new cards. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. All study approvals are consumed.
 
 ## What we want to learn
@@ -14,7 +16,7 @@
 
 The third question motivates the real run. A grant and a receipt demonstrate delivery. An agent-authored change that influences a later decision provides stronger evidence of continuity. We will report these separately.
 
-Both earlier M7b rounds stopped early. Keep their identities, inputs, histories and permissions out of these experiments. Continue their agreed cleanup independently. We will use synthetic materials and one new disposable identity. Keep lexical matching, explicit card relationships and simple decay fixed. Defer embeddings, learned relationships, comparative claims about semantic discovery, the [routine wake comparison](TRIAL.md) and further [M8e reliability work](QUALIFICATION.md).
+Both earlier M7b rounds stopped early. Their identities, histories and permissions stayed separate, with their own cleanup agreements. Each M7c study used synthetic materials and a new disposable identity. M7 held lexical matching, explicit card relationships and simple decay fixed. It deferred embeddings, learned relationships, comparative claims about semantic discovery, the [routine wake comparison](TRIAL.md) and further [M8e reliability work](QUALIFICATION.md).
 
 ## Review sheet
 
@@ -30,7 +32,7 @@ The studies used Codex CLI with `gpt-6.2-sol` at medium effort, the existing Cha
 | Execution | At most 180 real seconds per invocation, one writer at a time. No automatic launch retries |
 | Feed input | Separate opt-in for synthetic mixed evidence in the isolated experiment only. External-only delivery remains blocked |
 | Lexicon | Codex authors drafts. An independent reviewer can approve exact revisions between sessions. No required edits |
-| Review and retention | Owner and experiment operator only. Expanded private recording is authorized for this run. Dispose of private run artifacts within seven real days of startup, earlier on withdrawal |
+| Review and retention | Owner and experiment operator only. Expanded private recording was authorized for the agreed run. Dispose of private run artifacts within seven real days of startup, earlier on withdrawal |
 | Approval | Owner reviews this plan and specifies the authorized scope before work begins. Record the approved revision, model, effort, usage ceiling and permitted artifacts before the first real launch |
 
 The time and launch limits are ceilings. Zero proposals, launches or edits are valid observations. A run with no real spark cannot establish that the live loop works. Do not force a wake, extend the window or tune the inputs to obtain one.
@@ -174,3 +176,9 @@ Capture a private timeline with virtual time and actual elapsed time. Link a dec
 5. **Closeout.** Confirm no active writer or scheduled work remains. Keep local comparisons under ignored `target/` and private identity state outside the repository. Remove disposable data on the approved real-time schedule. Retain no raw transcript by default.
 
 One observed chain from spark to voluntary change to later investigation would demonstrate feasibility in this setting. A single accelerated identity cannot establish frequency, general usefulness or long-term reliability. Use the findings to decide which single change deserves a later comparison against this baseline.
+
+## Follow-up after the linked study
+
+The [input review](M7C_LINKED.md#what-arrived-and-was-it-meaningful) found three partly informative envelopes. Every claim reported `fresh=false` because its preceding poll had already seen the new origin. An opaque reference could not locate the released observation for the writer. Codex used the workspace to recover the missing context.
+
+The first proposed change is the [message itself](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent). [M9a](M9_PLAN.md#m9a--compare-the-messages-offline) compares both formats against the same synthetic snapshots. It keeps the M7 fixtures intact and separates the reader's judgment of the message from any future test of Codex behavior. M7c provides no result for scripts, embeddings or agent-authored contracts.

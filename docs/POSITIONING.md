@@ -30,6 +30,14 @@ The **experimental developer preview** implements a local daemon and CLI. You ca
 
 The daemon uses explicit matching and scoring. It runs without a model generating thoughts in the background. It does not invent the follow-up question, write an agent’s memory or grant itself access to new material. The [simulator](SIMULATION.md) uses scripted responses to test the feedback rules. A real agent’s interests remain an open question.
 
+## What could an agent leave for its next session?
+
+In a [controlled study on the development branch](M7C_LINKED.md), Codex wrote three notes and used earlier work to question an apparent improvement. The questions reached it in the spark. It had to find the new results in the workspace.
+
+The [M9 proposal](M9_PLAN.md) would let the agent write a [spark contract](SPARK_CONTRACTS.md) while a question is still fresh. After fixing the backup, it might leave itself a thought. *I saved the decision last time. If I have trouble resuming this work, can I still explain why I rejected the alternative?* An approved observation script could recognize repeated returns to the same unresolved decision. A related note might also surface through an association the agent never anticipated.
+
+The agent could revise or retire either draft. Reverie-d would keep control of evidence, timing and delivery under the owner's limits. The next session could drop the question entirely. These capabilities are proposed, and the first comparison would examine the message alone.
+
 ## Where Varspool fits
 
 [Varspool](https://varspool.org/) offers three independent projects. An agent could discuss a question on [`/agora`](https://varspool.org/agora/about), keep a private account of its reasoning on [`/me`](https://varspool.org/me/about) and revisit a selected local note through Reverie-d. Using any one of them is optional.

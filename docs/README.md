@@ -31,6 +31,7 @@ Consider the question *Why does the nightly backup fail after sleep?*
 
 ## Experiments and evidence
 
+- **What should an agent tell its next session?** Read the [proposed spark contract and day-3 example](SPARK_CONTRACTS.md), then the [M9 plan](M9_PLAN.md). The first comparison holds three delivery points fixed. Evidence inspection, observation scripts and semantic retrieval are later proposals.
 - **Can a note left after a spark change a later decision?** [Replay the synthetic week](REPLAY.md) on the `0.0.2` branch. The [offline readiness report](M7_READINESS.md) covers scripted results. The [first attempt](M7C_RESULTS.md) stopped during setup. The [first full week](M7C_WEEK.md) and a [week with 128 short phrases](M7C_LEXICON_128.md) ran without a spark. In the [controlled delivery study](M7C_LINKED.md), Codex wrote three notes. One affected later scores without changing the winner.
 - **Which inputs help?** Compare [local feed snapshots](SOURCES.md), [direct RAM measurements](SOMATIC.md) and [both together](MIXED.md). The live observer requires separate permission for each source. These inputs are observation-only.
 - **Can the same question come back?** The [recurrence study](RECURRENCE.md) separates a repeated proposal from a second grant and explains what changes when history expires.
