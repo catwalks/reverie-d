@@ -53,6 +53,14 @@ The coordinator commits a reservation and its grant together before dispatch. On
 
 An offer requires a selected memory origin belonging to the winning candidate. The [synthetic path](../crates/reverie-core/src/projection/history.rs) and [envelope builder](../crates/reverie-core/src/projection/mod.rs) enforce the channel boundary. A known headline copy cannot become independent memory. There is no feed-only grant, sensor input, emergency permission or notification path. Normal [home permissions](CONFIGURATION.md) remain unchanged.
 
+## Choosing a setup brief
+
+On Linux, `reverie replay describe` selects the [original setup](../crates/reverie-cli/fixtures/m7-v1/brief.md). For the [expanded setup](../crates/reverie-cli/fixtures/m7-v1/brief-128.md), use `reverie replay describe --lexicon-128`. Both commands are offline. The only material whose digest changes is the brief. The default check and rehearsal still use the original manifest.
+
+Use the chosen `fixture_sha256` in the one-shot agreement. The supervisor selects the matching embedded brief, rejects unknown digests and reports the selected digest during verification. Neither the writer nor a launch argument can change the selection. Only the initialization receives this instruction. Later sessions receive the same spark instruction and schema in both studies.
+
+The expanded brief asks Codex to study how people recover their reasoning after interrupted work. It requests at least 128 distinct multiword phrases across the cards’ `aliases` lists. There is room for up to 32 drafts. Card bodies supply approved wording for a wake but do not supply aliases. Review the exact revisions and report the achieved coverage, including any shortfall. The count does not authorize a card, change the threshold or force a proposal.
+
 ## Before a real study
 
 **Stop here for owner approval.** A future study can send the workspace and approved wording to a model and incur charges. Agree on the exact build, inputs, CLI version and executable hash, supported model and effort, provider, request and spending limits, time window, reviewer, permitted artifacts and deletion deadline. Decide separately whether to permit mixed synthetic delivery. Keep both pilot identities and their cleanup agreements separate.

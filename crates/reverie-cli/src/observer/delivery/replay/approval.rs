@@ -16,9 +16,9 @@ use super::{
 };
 use crate::files::{self, Location};
 
-pub(super) fn describe() -> io::Result<Value> {
+pub(super) fn describe(brief: timeline::Brief) -> io::Result<Value> {
     let binary = isolation::digest(&std::env::current_exe()?, io::sink())?;
-    let materials = timeline::materials();
+    let materials = timeline::materials(brief);
     Ok(
         json!({"build_sha256":binary,"fixture_sha256":revision(&materials.to_string()),
         "materials":materials,"policy":"m7-v1","timeout_s":180,"run_limit_s":3600,
@@ -56,6 +56,7 @@ pub(super) struct Agreement {
 
 pub(super) struct Approval {
     pub policy: Agreement,
+    pub brief: timeline::Brief,
     pub hash: String,
     study: Location,
     socket_id: (u64, u64),
@@ -112,7 +113,12 @@ impl Approval {
         let study = private(path)?;
         let p = verify(&study, &hash)?;
         let now = unix_now()?;
-        let info = describe()?;
+        // The approved manifest selects the setup text. There is no second
+        // choice at launch and no prompt path in the writer's workspace.
+        let brief = [timeline::Brief::Original, timeline::Brief::Lexicon128]
+            .into_iter()
+            .find(|&b| revision(&timeline::materials(b).to_string()) == p.fixture_sha256)
+            .ok_or_else(invalid)?;
         let safe = |s: &str| {
             (1..=128).contains(&s.len())
                 && !s.starts_with('-')
@@ -129,8 +135,7 @@ impl Approval {
                 p.effort.as_str(),
                 "minimal" | "low" | "medium" | "high" | "xhigh"
             )
-            || p.build_sha256 != info["build_sha256"]
-            || p.fixture_sha256 != info["fixture_sha256"]
+            || p.build_sha256 != isolation::digest(&std::env::current_exe()?, io::sink())?
             || !(1..=10000).contains(&p.max_requests)
             || !(p.authorized_from..p.authorized_until).contains(&now)
             || p.authorized_until <= now + 190
@@ -148,6 +153,7 @@ impl Approval {
         let socket_id = socket(&p.provider_socket)?;
         Ok(Self {
             policy: p,
+            brief,
             hash,
             study,
             socket_id,
@@ -172,7 +178,7 @@ impl Approval {
         let p = &self.policy;
         Ok(
             json!({"pins_valid":true,"consumed":false,"approval":self.hash,
-            "policy":p.policy,"model":p.model,"effort":p.effort,"cli_version":p.cli_version,
+            "policy":p.policy,"fixture_sha256":p.fixture_sha256,"model":p.model,"effort":p.effort,"cli_version":p.cli_version,
             "max_requests":p.max_requests,"mixed":p.synthetic_mixed,"reviewer":p.reviewer,
             "record_sessions":p.record_sessions,"codex_helpers":p.codex_helpers,
             "authorized_until":p.authorized_until,"delete_by":p.delete_by}),

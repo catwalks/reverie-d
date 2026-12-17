@@ -89,6 +89,10 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
 }
 
 impl Supervisor {
+    fn brief(&self) -> timeline::Brief {
+        self.approval.as_ref().map(|a| a.brief).unwrap_or_default()
+    }
+
     fn usage(&self) -> io::Result<usize> {
         if self.approval.is_none() {
             return Ok(0);
@@ -138,7 +142,7 @@ impl Supervisor {
         }
         files::export(&workspace, "GUIDE.md", Some(timeline::GUIDE.as_bytes()))?;
         files::export(&self.root.dir, "approved.json", Some(b"{}"))?;
-        let materials = timeline::materials();
+        let materials = timeline::materials(self.brief());
         files::export(
             &self.root.dir,
             "materials.json",
@@ -208,7 +212,7 @@ impl Supervisor {
         {
             return Err(io::Error::other("unaccounted_attempt"));
         }
-        let mut report = json!({"materials":timeline::materials(),"mode":"stand_in","mixed":mixed,
+        let mut report = json!({"materials":timeline::materials(self.brief()),"mode":"stand_in","mixed":mixed,
             "accounting":accounting, "stop":stop,"last_scheduled_scan":last_scan,
             "initial_lexicon_sha256":self.review.sessions.first().map(|s|&s["active_sha256"]),
             "later_scan_after_feedback":decisions["wakes"].as_array().is_some_and(|rows|
@@ -416,6 +420,7 @@ impl Supervisor {
             adapter,
             model,
             effort,
+            self.brief(),
             envelope,
             record.then_some(proof.generation),
         )?;

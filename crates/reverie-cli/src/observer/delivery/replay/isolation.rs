@@ -110,6 +110,7 @@ impl Invocation {
         adapter: Adapter<'_>,
         model: &str,
         effort: &str,
+        brief: timeline::Brief,
         envelope: Option<&Envelope>,
         record: Option<u64>,
     ) -> io::Result<Self> {
@@ -166,7 +167,7 @@ impl Invocation {
         if let Some(env) = envelope {
             codex::spark_input(&mut bytes, env)?;
         } else {
-            bytes.extend_from_slice(timeline::BRIEF.as_bytes());
+            bytes.extend_from_slice(brief.text().as_bytes());
         }
         let text = String::from_utf8(bytes).map_err(|_| io::Error::other("invalid_instruction"))?;
         let mut input = tempfile::tempfile_in(base)?;

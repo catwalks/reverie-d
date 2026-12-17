@@ -16,9 +16,19 @@ import tempfile
 import time
 
 MODEL = "gpt-6.2-sol"
-CARD = "---\nid: local\nkind: open_loop\n---\nWhat would be worth revisiting?\n"
 NOTE = "- [ ] Check my initial idea [[local]]\n"
 OUTCOME = '{"outcome":"reflect","seconds":0}'
+
+
+def synthetic_drafts():
+    # Exercise a full set of 128 phrases. The explicit link in NOTE is
+    # the only intended trigger. No generated phrases come from the week.
+    cards = {}
+    for name in "local violet ochre jade cobalt coral lilac amber plum silver gold teal moss zinc ruby pearl".split():
+        phrases = [f"{name} {word}" for word in "tile ring dot bead arc chip cube disk".split()]
+        cards[name] = (f"---\nid: {name}\nkind: concept\naliases: {json.dumps(phrases)}\n"
+                       f"---\nConsider the {name} samples.\n")
+    return cards
 
 
 def digest(path):
@@ -62,8 +72,10 @@ def response(request, index):
         item = dict(type="custom_tool_call", call_id="test_call_one", namespace="functions",
                     name="exec", input=f"text(await tools.exec_command({json.dumps({'cmd': cmd})}))")
     elif index == 2:
-        patch = "*** Begin Patch\n*** Add File: drafts/local.md\n"
-        patch += "".join("+" + line + "\n" for line in CARD.splitlines())
+        patch = "*** Begin Patch\n"
+        for name, card in synthetic_drafts().items():
+            patch += f"*** Add File: drafts/{name}.md\n"
+            patch += "".join("+" + line + "\n" for line in card.splitlines())
         item = dict(type="custom_tool_call", call_id="test_call_two",
                     name="apply_patch", input=patch+"*** End Patch\n")
     else:
@@ -135,7 +147,9 @@ def test_with_local_cli(base, via_gateway):
     study, address = base/"study", base/"mock.sock"
     run = study/"run"
     study.mkdir(mode=0o700)
-    info = checked("describe")
+    info = checked("describe", "--lexicon-128") if via_gateway else checked("describe")
+    name = "brief-128.md" if via_gateway else "brief.md"
+    brief = (Path(__file__).resolve().parents[1]/"fixtures"/"m7-v1"/name).read_text()
     version = subprocess.check_output([CODEX, "--version"], cwd=base, stderr=subprocess.DEVNULL,
                                       env={"HOME": str(base), "PATH": "/usr/bin:/bin"}).decode().split()[-1]
     now = int(time.time())
@@ -172,7 +186,8 @@ def test_with_local_cli(base, via_gateway):
                     if not reviewed and (run/"request-1.json").exists():
                         assert (run/"workspace/notes/idea.md").read_text() == NOTE
                         pins = json.loads((run/"request-1.json").read_text())
-                        assert pins == {"local": hashlib.sha256(CARD.encode()).hexdigest()}
+                        assert pins == {name: hashlib.sha256(card.encode()).hexdigest()
+                                        for name, card in synthetic_drafts().items()}
                         (run/"answer").write_text(json.dumps(pins))
                         (run/"answer").rename(run/"review-1.json")
                         reviewed = True
@@ -229,10 +244,10 @@ def test_with_local_cli(base, via_gateway):
             else:
                 assert item["type"] == "custom_tool_call" and item["name"] in ("apply_patch", "exec")
         if generation == 1:
-            assert "Choose your own interests" in before["stdin"]
+            assert before["stdin"] == brief
             assert before["workspace"]["notes"] == {} and before["workspace"]["drafts"] == {}
             assert after["workspace"]["notes"] == {"idea": NOTE}
-            assert after["workspace"]["drafts"] == {"local": CARD}
+            assert after["workspace"]["drafts"] == synthetic_drafts()
             assert after["message"].strip() == "Initialized locally."
             assert any(e.get("exit_code") == 0 and "local-ok" in e["output"] for e in events)
             assert any(e.get("item") == "file_change" and e.get("status") == "completed" for e in events)
@@ -242,9 +257,11 @@ def test_with_local_cli(base, via_gateway):
             assert "local-ok" in str(calls[1]["output"]) and "apply_patch" == calls[2]["name"]
         else:
             envelope = (run/"envelope-2.json").read_text()
+            assert "128 distinct" not in before["stdin"]
             assert before["stdin"].endswith(envelope) and before["workspace"]["notes"] == {"idea": NOTE}
             assert after["message"].strip() == OUTCOME
     report = json.loads((run/"report.json").read_text())
+    assert report["materials"] == info["materials"] == json.loads((run/"materials.json").read_text())
     assert len(report["recordings"]) == 2 and "local-ok" not in str(report)
     assert report["decisions"]["accepted_feedback"] == 1
     assert report["decisions"]["wakes"][0]["receipt"]["completion"] == "reflect"

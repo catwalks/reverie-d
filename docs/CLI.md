@@ -23,7 +23,7 @@ The [M7 runner](REPLAY.md) is available from the `0.0.2` development branch. It 
 | Command | Effect |
 | --- | --- |
 | `reverie replay check [--mixed] [--trace]` | Compare paired observation, then exercise an independent memory-only consumer. `--mixed` adds the synthetic mixed consumer. `--trace` includes every poll. |
-| `reverie replay describe` | Print build and fixture digests and execution limits. |
+| `reverie replay describe` | Print build and fixture digests and execution limits. Add `--lexicon-128` for the [expanded setup brief](REPLAY.md#choosing-a-setup-brief). |
 | `reverie replay rehearse [--mixed] [--pace-seconds N] [--stop-file PATH]` | Run the built-in stand-in with immediate replay or a pacing target of 1–3,600 seconds. No provider contact. |
 | `reverie replay verify --study DIR --approval SHA256` | Check unused [study approval](REPLAY.md#before-a-real-study) and pins without launching or connecting. |
 | `reverie replay supervise --study DIR --approval SHA256` | **Real execution can incur charges.** Requires fresh authorization for one study. |

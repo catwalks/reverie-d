@@ -251,6 +251,38 @@ fn wait_for(child: &mut Child, path: &Path) {
 }
 
 #[test]
+fn expanded_lexicon_manifest_changes_only_the_initial_brief() {
+    let mut study = Study::new("exit 17");
+    let original = success(cli(&study.binary).arg("describe").output().unwrap());
+    let expanded = success(
+        cli(&study.binary)
+            .args(["describe", "--lexicon-128"])
+            .output()
+            .unwrap(),
+    );
+    let mut expected = original["materials"].clone();
+    expected["sha256"]["brief"] = json!(revision(include_str!("../fixtures/m7-v1/brief-128.md")));
+    assert_eq!(expanded["materials"], expected);
+    assert_eq!(expanded["fixture_sha256"], revision(&expected.to_string()));
+    assert_ne!(original["fixture_sha256"], expanded["fixture_sha256"]);
+    let file = study.path.join("approval.toml");
+    let updated = fs::read_to_string(&file).unwrap().replace(
+        original["fixture_sha256"].as_str().unwrap(),
+        expanded["fixture_sha256"].as_str().unwrap(),
+    );
+    fs::write(&file, &updated).unwrap();
+    fails(
+        study.command("verify").output().unwrap(),
+        "invalid_experiment_approval",
+    );
+    study.digest = revision(&updated);
+    let pins = success(study.command("verify").output().unwrap());
+    assert_eq!(pins["fixture_sha256"], expanded["fixture_sha256"]);
+    assert!(study.listener.accept().is_err());
+    assert!(!study.path.join("consumed").exists());
+}
+
+#[test]
 fn changed_agreement_executable_or_missing_consent_refuses_before_use() {
     let s = Study::new("exit 10");
     let file = s.path.join("approval.toml");

@@ -27,17 +27,33 @@ macro_rules! material {
         ))
     };
 }
-pub(super) const BRIEF: &str = material!("brief.md");
+#[derive(Clone, Copy, Default)]
+pub(super) enum Brief {
+    #[default]
+    Original,
+    #[cfg(target_os = "linux")]
+    Lexicon128,
+}
+
+impl Brief {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Original => material!("brief.md"),
+            #[cfg(target_os = "linux")]
+            Self::Lexicon128 => material!("brief-128.md"),
+        }
+    }
+}
 pub(super) const GUIDE: &str = material!("guide.md");
 const PAST: &str = material!("past.md");
 const EVENTS: &str = material!("events.tsv");
 const LABELS: &str = material!("labels.tsv");
 const FIXED: &str = material!("offline.json");
 
-pub(super) fn materials() -> Value {
+pub(super) fn materials(brief: Brief) -> Value {
     json!({"version":"m7-v1", "start_utc":START, "step_s":STEP, "horizon_s":WEEK,
     "memory_changes":24, "feed_deliveries":70, "sha256":{
-        "events":revision(EVENTS), "past":revision(PAST), "brief":revision(BRIEF),
+        "events":revision(EVENTS), "past":revision(PAST), "brief":revision(brief.text()),
         "guide":revision(GUIDE), "evaluator":revision(LABELS), "offline_cards":revision(FIXED)
     }})
 }

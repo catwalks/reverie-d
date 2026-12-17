@@ -40,7 +40,11 @@ use timeline::{Documents, SCANS, STEP, Timeline, WEEK};
 pub(crate) enum Replay {
     /// Print build, policy and fixture identifiers without opening a study.
     #[cfg(target_os = "linux")]
-    Describe,
+    Describe {
+        /// Pin the alternative setup brief requesting at least 128 phrase aliases.
+        #[arg(long = "lexicon-128")]
+        lexicon_128: bool,
+    },
     /// Validate the study, consent and executable pins without launching or connecting.
     #[cfg(target_os = "linux")]
     Verify {
@@ -122,7 +126,11 @@ impl Replay {
             #[cfg(target_os = "linux")]
             Self::Dispose { .. } => Err(io::Error::other("confirm_stop_first")),
             #[cfg(target_os = "linux")]
-            Self::Describe => approval::describe(),
+            Self::Describe { lexicon_128 } => approval::describe(if lexicon_128 {
+                timeline::Brief::Lexicon128
+            } else {
+                timeline::Brief::Original
+            }),
             #[cfg(target_os = "linux")]
             Self::Verify { study, approval } => {
                 approval::Approval::load(&study, approval)?.preflight()
@@ -150,8 +158,10 @@ fn check(mixed: bool, trace: bool) -> io::Result<Value> {
     } else {
         json!({"blocked":"synthetic_mixed_permission_required"})
     };
-    Ok(json!({"materials":timeline::materials(), "model":"decay",
-        "paired":paired, "memory":memory, "mixed":mixed}))
+    Ok(
+        json!({"materials":timeline::materials(timeline::Brief::Original), "model":"decay",
+        "paired":paired, "memory":memory, "mixed":mixed}),
+    )
 }
 
 struct Book {
