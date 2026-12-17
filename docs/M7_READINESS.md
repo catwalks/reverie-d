@@ -2,6 +2,26 @@
 
 [Protocol](M7_PLAN.md) · [Reproduction and operations](REPLAY.md) · [Private worksheet](M7_REVIEW.md) · [Roadmap](ROADMAP.md#revised-m7-experiments)
 
+## Verification for the authorized study
+
+**2026-12-17 · `0.0.2` · Ready for the single approved study.** The owner selected synthetic mixed delivery, the existing Codex ChatGPT sign-in through a separate first-party adapter, `gpt-6.2-sol` at medium effort, operator review and expanded private recording for up to seven days. The [protocol](M7_PLAN.md) and [operator guide](REPLAY.md) govern this run. The account check queried the model catalog without requesting inference. The following process results use local synthetic replies.
+
+| Tested artifact | SHA-256 |
+| --- | --- |
+| Release supervisor at `1ab8c82` | `b7dfb05bf3a82483cf815b2d3707d25f0b4db2efc712e7428ca951c04ba9aa7b` |
+| Standalone x86-64 Linux Codex CLI 0.178.0 | `fd1a66f8a2b9da897fab5da8918ed8fa34c821e16ab15c1ecf3dc82dce89d3f4` |
+| [Foreground gateway](../crates/reverie-cli/examples/m7_gateway.py) at `0aea148` | `23da4ca0b57134b27849af4c3cea97b72f5ff5f311a70507be31533587017ba2` |
+| [Separate release companion](../crates/reverie-cli/examples/m7_chatgpt/adapter.rs) at `0aea148` | `5da0467ab8bb8db889e6a229330e2732a06ae6870d016cf6c85592e9af5e2253` |
+
+The host, toolchain, material manifest, default simulation horizons and decision checks below still apply. Both repeated reference comparisons and mixed checks matched the earlier reports byte for byte. The final immediate and 180-second stand-in runs took 163.897 and 180.326 seconds with identical report bytes. Under concurrent disk load earlier three-minute targets took 217.890 and 188.385 seconds. A 420-second target took 420.294 seconds. Short pacing targets can overrun under load. The real ceiling and dispatch reserve stay independent.
+
+- Formatting and Clippy passed. The locked workspace passed 222 tests and skipped 14. The separate replay runs covered all 13 Linux process cases and the full-week regression. The two real login-manager tests remained excluded. The delivery, coordinator, core delivery and harness checks passed 10, 29, 3 and 12 tests respectively.
+- The installed CLI passed both direct and gateway tests with four local responses each. Each path recorded setup and one spark, including actual local tool execution, changed files, a reviewed card and one accepted receipt. Ten gateway tests and two companion tests passed. Missing, malformed and API-key login states were refused. The signed-in catalog listed the requested model and effort.
+- A simultaneous stop and gateway disconnect once reported a missing socket. The supervisor now retains the explicit stop reason and still halts on an unexpected disconnect. Both orderings passed the new regression. A separate operator rehearsal verified exact draft hashes, review dispositions, recorded responses, usage and disposal.
+- The final sealed hour used `record_sessions = true`, six local requests and 2.342 seconds of pauses. It completed in 3,588.008 seconds with 10,080 distinct polls, one setup, five spark debits, six confirmed starts and six receipts. Dispatch ended at virtual offset 574,800. One late proposal stayed blocked. All six recordings were present. Inspection found no uncertain writer, then disposal removed the study.
+
+## Original offline report
+
 **2026-12-16 · `0.0.2` development branch · M7b-1 and M7b-2 passed offline.** This is the original pre-authorization report. Measurements below refer to the listed builds, before the optional CLI helpers and expanded recording were added. No real Codex executable, account, provider, model credits, private notes or pilot state participated. The tests used synthetic identities, embedded inputs, disposable workspaces and local stand-ins.
 
 ## Decisions requested at readiness
