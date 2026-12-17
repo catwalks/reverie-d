@@ -55,11 +55,11 @@ An offer requires a selected memory origin belonging to the winning candidate. T
 
 ## Choosing a setup brief
 
-On Linux, `reverie replay describe` selects the [original setup](../crates/reverie-cli/fixtures/m7-v1/brief.md). For the [expanded setup](../crates/reverie-cli/fixtures/m7-v1/brief-128.md), use `reverie replay describe --lexicon-128`. Both commands are offline. The only material whose digest changes is the brief. The default check and rehearsal still use the original manifest.
+On Linux, `reverie replay describe` selects the [original setup](../crates/reverie-cli/fixtures/m7-v1/brief.md). For the [expanded setup](../crates/reverie-cli/fixtures/m7-v1/brief-128.md), use `reverie replay describe --lexicon-128`. For the [short-phrase version](../crates/reverie-cli/fixtures/m7-v1/brief-short-128.md), use `reverie replay describe --lexicon-128 --short-phrases`. All three commands are offline. The only material whose digest changes is the brief. The default check and rehearsal still use the original manifest.
 
-Use the chosen `fixture_sha256` in the one-shot agreement. The supervisor selects the matching embedded brief, rejects unknown digests and reports the selected digest during verification. Neither the writer nor a launch argument can change the selection. Only the initialization receives this instruction. Later sessions receive the same spark instruction and schema in both studies.
+Use the chosen `fixture_sha256` in the one-shot agreement. The supervisor selects the matching embedded brief, rejects unknown digests and reports the selected digest during verification. Neither the writer nor a launch argument can change the selection. Only the initialization receives this instruction. Later sessions receive the same spark instruction and schema for every brief.
 
-The expanded brief asks Codex to study how people recover their reasoning after interrupted work. It requests at least 128 distinct multiword phrases across the cards’ `aliases` lists. There is room for up to 32 drafts. Card bodies supply approved wording for a wake but do not supply aliases. Review the exact revisions and report the achieved coverage, including any shortfall. The count does not authorize a card, change the threshold or force a proposal.
+The expanded brief asks Codex to study how people recover their reasoning after interrupted work. It requests at least 128 distinct multiword phrases across the cards’ `aliases` lists. The short-phrase version requests two or three words per alias. There is room for up to 32 drafts. Card bodies supply approved wording for a wake but do not supply aliases. Review the exact revisions and report the achieved coverage, including any shortfall. The count does not authorize a card, change the threshold or force a proposal.
 
 ## Before a real study
 
@@ -108,7 +108,7 @@ The owner or their designated operator pins the SHA-256 of the exact reviewed TO
 "$bin" replay verify --study "$study" --approval "$approved_sha256"
 ```
 
-`verify` checks the pins, settings, clock window, directory and socket metadata. It does not execute the adapter, connect, validate credentials or consume approval. A successful rehearsal and preflight cannot establish that a given Codex build and provider work together.
+`verify` checks the pins, settings, clock window, directory and socket metadata. On Linux it also checks `/proc/self/net/unix` for a single listening stream bound to the approved absolute pathname. The supervisor rechecks both the filesystem identity and the listener inode during the study. If a gateway exits and leaves its socket file behind, the next check stops supervision. A listening socket alone cannot establish that a gateway is responsive. Preflight does not execute the adapter, connect, validate credentials or consume approval. A successful rehearsal and preflight cannot establish that a given Codex build and provider work together.
 
 Only after separate live approval, the operator can run `reverie replay supervise --study DIR --approval SHA256` once in the foreground. This creates `consumed` and a private `run/` directory. It cannot resume an interrupted study. Keep a second terminal ready for review and stop requests.
 
@@ -217,7 +217,7 @@ python3 -ISB -Werror crates/reverie-cli/tests/m7_gateway.py target/release/rever
 
 The last three commands need the Linux facilities above. The first process group includes a 180-second timeout. The separate hour-long test exercises the sealed approval path, exact review and disposal. Both use only pinned synthetic scripts and local socket replies. The [gateway tests](../crates/reverie-cli/tests/m7_gateway.py) also need the release binary, Python 3.11+ and the OpenSSL command. They generate a disposable certificate and exercise streaming over a local Unix socket pair with a synthetic token. Restrict `--include-ignored` to this test binary. Other suites have separately authorized login-manager tests.
 
-For an explicitly selected standalone Codex package, the [CLI compatibility check](../crates/reverie-cli/tests/m7_codex.py) uses the real pinned executable with a synthetic model peer. Run it from the workspace root with the intended release binary. Both the direct and foreground-gateway paths use disposable homes and local replies. The test never starts the authenticated companion.
+For an explicitly selected standalone Codex package, the [CLI compatibility check](../crates/reverie-cli/tests/m7_codex.py) uses the real pinned executable with a synthetic model peer. Run it from the workspace root with the intended release binary. The direct path uses the original brief. The foreground gateway exercises both expanded briefs. All cases use disposable homes and local replies. The test never starts the authenticated companion.
 
 ```sh
 python3 -ISB -Werror crates/reverie-cli/tests/m7_codex.py target/release/reverie "$(command -v codex)"

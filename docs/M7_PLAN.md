@@ -109,6 +109,8 @@ For each failure, save the smallest reproducing sequence, expected decision, act
 
 The owner requested a separate full study on the same synthetic week with a specified topic and at least 128 lexicon entries. Use the [expanded setup brief](REPLAY.md#choosing-a-setup-brief) for that study only. Keep the isolated provider, reviewer, private recording, usage limits, mixed policy, evidence rules, 0.700 baseline and spark instructions fixed. Start with an empty notebook area and a fresh approval. No previous identity or authority carries over.
 
+After a gateway interruption, the owner approved one new study with the same topic and a request for distinctive two- or three-word phrases. Use a fresh identity and separately pinned short-phrase brief. Keep the earlier supervised portion and offline continuation separate in the report.
+
 Count a distinct multiword alias once after normalization. Exclude cross-card ambiguity and check that each phrase can match its intended card in eligible text. Count approved cards separately. Record setup-only support, new matches after setup and any delivered spark, including whether a voluntary change affects a later decision. A fresh writer and a different brief can change interests, notes and relationships together. This comparison cannot isolate vocabulary size alone.
 
 ### Before the first launch

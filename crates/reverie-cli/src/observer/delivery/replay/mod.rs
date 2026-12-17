@@ -44,6 +44,9 @@ pub(crate) enum Replay {
         /// Pin the alternative setup brief requesting at least 128 phrase aliases.
         #[arg(long = "lexicon-128")]
         lexicon_128: bool,
+        /// Request distinctive two- or three-word phrases for the expanded lexicon.
+        #[arg(long, requires = "lexicon_128")]
+        short_phrases: bool,
     },
     /// Validate the study, consent and executable pins without launching or connecting.
     #[cfg(target_os = "linux")]
@@ -126,7 +129,12 @@ impl Replay {
             #[cfg(target_os = "linux")]
             Self::Dispose { .. } => Err(io::Error::other("confirm_stop_first")),
             #[cfg(target_os = "linux")]
-            Self::Describe { lexicon_128 } => approval::describe(if lexicon_128 {
+            Self::Describe {
+                lexicon_128,
+                short_phrases,
+            } => approval::describe(if short_phrases {
+                timeline::Brief::Short128
+            } else if lexicon_128 {
                 timeline::Brief::Lexicon128
             } else {
                 timeline::Brief::Original

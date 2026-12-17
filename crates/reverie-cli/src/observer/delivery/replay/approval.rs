@@ -5,7 +5,8 @@ use reverie_core::projection::revision;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs;
-use std::io;
+use std::io::{self, BufRead};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
@@ -59,7 +60,7 @@ pub(super) struct Approval {
     pub brief: timeline::Brief,
     pub hash: String,
     study: Location,
-    socket_id: (u64, u64),
+    provider: Provider,
 }
 
 fn invalid() -> io::Error {
@@ -92,7 +93,49 @@ pub(super) fn verify(study: &Location, hash: &str) -> io::Result<Agreement> {
     Ok(p)
 }
 
-fn socket(path: &Path) -> io::Result<(u64, u64)> {
+#[derive(PartialEq)]
+struct Provider {
+    socket_id: (u64, u64),
+    listener: u64,
+}
+
+// A killed gateway can leave its filesystem node intact. Verify the listening
+// stream in our network namespace without opening a connection or sending data.
+fn listener(path: &Path) -> io::Result<u64> {
+    let unavailable = || io::Error::other("provider_unavailable");
+    let path = path.as_os_str().as_bytes();
+    let mut table = io::BufReader::new(fs::File::open("/proc/self/net/unix")?);
+    let mut line = Vec::new();
+    let mut found = None;
+    while table.read_until(b'\n', &mut line)? != 0 {
+        // Linux prints seven columns and then the entire bound name, which
+        // may itself contain spaces. Accepted streams lack the listen flag.
+        let mut fields = line
+            .strip_suffix(b"\n")
+            .unwrap_or(&line)
+            .splitn(8, |&b| b == b' ');
+        if fields.nth(3) == Some(b"00010000")
+            && fields.next() == Some(b"0001")
+            && fields.next() == Some(b"01")
+            && let Some(inode) = fields.next()
+            && fields.next() == Some(path)
+        {
+            if found.is_some() {
+                return Err(unavailable());
+            }
+            found = Some(
+                std::str::from_utf8(inode)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(unavailable)?,
+            );
+        }
+        line.clear();
+    }
+    found.ok_or_else(unavailable)
+}
+
+fn socket(path: &Path) -> io::Result<Provider> {
     if !path.is_absolute() {
         return Err(invalid());
     }
@@ -105,7 +148,10 @@ fn socket(path: &Path) -> io::Result<(u64, u64)> {
     {
         return Err(invalid());
     }
-    Ok((m.dev(), m.ino()))
+    Ok(Provider {
+        socket_id: (m.dev(), m.ino()),
+        listener: listener(path)?,
+    })
 }
 
 impl Approval {
@@ -115,10 +161,14 @@ impl Approval {
         let now = unix_now()?;
         // The approved manifest selects the setup text. There is no second
         // choice at launch and no prompt path in the writer's workspace.
-        let brief = [timeline::Brief::Original, timeline::Brief::Lexicon128]
-            .into_iter()
-            .find(|&b| revision(&timeline::materials(b).to_string()) == p.fixture_sha256)
-            .ok_or_else(invalid)?;
+        let brief = [
+            timeline::Brief::Original,
+            timeline::Brief::Lexicon128,
+            timeline::Brief::Short128,
+        ]
+        .into_iter()
+        .find(|&b| revision(&timeline::materials(b).to_string()) == p.fixture_sha256)
+        .ok_or_else(invalid)?;
         let safe = |s: &str| {
             (1..=128).contains(&s.len())
                 && !s.starts_with('-')
@@ -150,13 +200,13 @@ impl Approval {
         if let Some(helpers) = &p.codex_helpers {
             helpers.check(&p.executable, None)?;
         }
-        let socket_id = socket(&p.provider_socket)?;
+        let provider = socket(&p.provider_socket)?;
         Ok(Self {
             policy: p,
             brief,
             hash,
             study,
-            socket_id,
+            provider,
         })
     }
 
@@ -213,7 +263,7 @@ impl Approval {
             || revision(&files::read(&current.dir, "approval.toml".as_ref(), 16384)?) != self.hash
             || !(p.authorized_from..p.authorized_until).contains(&unix_now()?)
             || socket(&p.provider_socket).map_err(|_| io::Error::other("provider_unavailable"))?
-                != self.socket_id
+                != self.provider
         {
             return Err(io::Error::other("approval_changed"));
         }
@@ -245,7 +295,7 @@ impl Approval {
             limit: p.max_requests,
             expires: p.authorized_until,
             from: p.authorized_from,
-            socket_id: self.socket_id,
+            socket_id: self.provider.socket_id,
             approval: &self.hash,
         }
     }

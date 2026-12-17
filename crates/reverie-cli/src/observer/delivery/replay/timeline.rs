@@ -33,6 +33,8 @@ pub(super) enum Brief {
     Original,
     #[cfg(target_os = "linux")]
     Lexicon128,
+    #[cfg(target_os = "linux")]
+    Short128,
 }
 
 impl Brief {
@@ -41,6 +43,8 @@ impl Brief {
             Self::Original => material!("brief.md"),
             #[cfg(target_os = "linux")]
             Self::Lexicon128 => material!("brief-128.md"),
+            #[cfg(target_os = "linux")]
+            Self::Short128 => material!("brief-short-128.md"),
         }
     }
 }

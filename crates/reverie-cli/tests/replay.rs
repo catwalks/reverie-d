@@ -283,6 +283,55 @@ fn expanded_lexicon_manifest_changes_only_the_initial_brief() {
 }
 
 #[test]
+fn short_phrases_require_a_separately_pinned_expanded_brief() {
+    let mut study = Study::new("exit 17");
+    assert!(
+        !cli(&study.binary)
+            .args(["describe", "--short-phrases"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let short = success(
+        cli(&study.binary)
+            .args(["describe", "--lexicon-128", "--short-phrases"])
+            .output()
+            .unwrap(),
+    );
+    let original = success(cli(&study.binary).arg("describe").output().unwrap());
+    let mut expected = original["materials"].clone();
+    expected["sha256"]["brief"] = json!(revision(include_str!(
+        "../fixtures/m7-v1/brief-short-128.md"
+    )));
+    assert_eq!(short["materials"], expected);
+    assert_eq!(short["fixture_sha256"], revision(&expected.to_string()));
+    let file = study.path.join("approval.toml");
+    let updated = fs::read_to_string(&file).unwrap().replace(
+        original["fixture_sha256"].as_str().unwrap(),
+        short["fixture_sha256"].as_str().unwrap(),
+    );
+    fs::write(&file, &updated).unwrap();
+    study.digest = revision(&updated);
+    let pins = success(study.command("verify").output().unwrap());
+    assert_eq!(pins["fixture_sha256"], short["fixture_sha256"]);
+    assert!(study.listener.accept().is_err());
+    assert!(!study.path.join("consumed").exists());
+}
+
+#[test]
+fn socket_without_listener_refuses_before_use() {
+    let s = Study::new("exit 10");
+    let mut verify = s.command("verify");
+    let mut supervise = s.command("supervise");
+    drop(s.listener);
+    assert!(s.base.path().join("mock.sock").exists());
+    fails(verify.output().unwrap(), "provider_unavailable");
+    fails(supervise.output().unwrap(), "provider_unavailable");
+    assert!(!s.path.join("consumed").exists());
+}
+
+#[test]
 fn changed_agreement_executable_or_missing_consent_refuses_before_use() {
     let s = Study::new("exit 10");
     let file = s.path.join("approval.toml");
@@ -342,8 +391,13 @@ fn approval_is_single_use_and_review_is_an_independent_exact_revision() {
 #[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
 fn gateway_departure_during_review_preserves_an_explicit_operator_stop() {
     use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
-    for (stop, reason) in [(false, "provider_unavailable"), (true, "operator_stop")] {
-        let s = Study::new("exit 10");
+    for (stop, unlink, reason) in [
+        (false, true, "provider_unavailable"),
+        (true, true, "operator_stop"),
+        (false, false, "provider_unavailable"),
+        (true, false, "operator_stop"),
+    ] {
+        let mut s = Study::new("exit 10");
         let gateway = s.serve(1);
         let mut child = s.command("supervise").spawn().unwrap();
         wait_for(&mut child, &s.file("request-1.json"));
@@ -358,7 +412,13 @@ fn gateway_departure_during_review_preserves_an_explicit_operator_stop() {
         if stop {
             fs::write(s.file("STOP"), "").unwrap();
         }
-        fs::remove_file(s.base.path().join("mock.sock")).unwrap();
+        if unlink {
+            fs::remove_file(s.base.path().join("mock.sock")).unwrap();
+        } else {
+            // SIGKILL leaves a valid-looking node behind.
+            s.listener = UnixListener::bind(s.base.path().join("other.sock")).unwrap();
+            assert!(s.base.path().join("mock.sock").exists());
+        }
         kill(pid, Signal::SIGCONT).unwrap();
         fails(child.wait_with_output().unwrap(), reason);
         let report: Value =

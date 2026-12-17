@@ -143,12 +143,15 @@ def responder(base, address, args, via_gateway):
                 server.wait(timeout=5)
 
 
-def test_with_local_cli(base, via_gateway):
+def test_with_local_cli(base, via_gateway, short=False):
     study, address = base/"study", base/"mock.sock"
     run = study/"run"
     study.mkdir(mode=0o700)
-    info = checked("describe", "--lexicon-128") if via_gateway else checked("describe")
-    name = "brief-128.md" if via_gateway else "brief.md"
+    flags = ["--lexicon-128"] if via_gateway else []
+    if short:
+        flags.append("--short-phrases")
+    info = checked("describe", *flags)
+    name = "brief-short-128.md" if short else "brief-128.md" if via_gateway else "brief.md"
     brief = (Path(__file__).resolve().parents[1]/"fixtures"/"m7-v1"/name).read_text()
     version = subprocess.check_output([CODEX, "--version"], cwd=base, stderr=subprocess.DEVNULL,
                                       env={"HOME": str(base), "PATH": "/usr/bin:/bin"}).decode().split()[-1]
@@ -283,6 +286,6 @@ if __name__ == "__main__":
     else:
         REVERIE, CODEX = [Path(p).resolve(strict=True) for p in sys.argv[1:]]
         PACKAGE = CODEX.parent.parent
-        for via_gateway in (False, True):
+        for via_gateway, short in [(False, False), (True, False), (True, True)]:
             with tempfile.TemporaryDirectory() as directory:
-                test_with_local_cli(Path(directory), via_gateway)
+                test_with_local_cli(Path(directory), via_gateway, short)
