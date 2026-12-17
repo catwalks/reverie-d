@@ -155,6 +155,51 @@ fn no_unsupported_grants_or_invented_independence() {
 }
 
 #[test]
+fn equal_signals_can_select_a_shared_origin_despite_a_distinct_match() {
+    // Same two aliases and weights. The neutral prefixes change the
+    // stable order of the two fragment keys. Reversing the paragraph order
+    // must leave the result unchanged.
+    for (joint, separate, expected) in [("alpha", "beta", 0), ("beta", "alpha", 22)] {
+        let both = format!("{joint} position marker and restart cue");
+        let one = format!("{separate} restart cue");
+        for text in [format!("{both}\n\n{one}"), format!("{one}\n\n{both}")] {
+            let mut run = fixture();
+            let mut proposals = 0;
+            for minute in 0..=23 {
+                let cycle = run.tick(minute * STEP, &text);
+                let pair = cycle
+                    .candidates
+                    .iter()
+                    .find(|candidate| candidate.cards.len() == 2)
+                    .unwrap();
+                assert_eq!(cycle.evidence.len(), 3);
+                assert!(
+                    cycle
+                        .evidence
+                        .iter()
+                        .all(|e| e.signal == 0.65 && e.at == START)
+                );
+                let won = Target::winner(&cycle).is_some();
+                if expected == 0 {
+                    assert_eq!(pair.origins.len(), 1);
+                    assert_eq!(pair.pair_bonus, 0.0);
+                    if minute > 0 {
+                        assert_eq!(pair.reason, Reason::SameOrigin);
+                    }
+                } else {
+                    assert_eq!(pair.origins.len(), 2);
+                    assert_eq!(pair.pair_bonus, 0.2);
+                }
+                assert_eq!(won, minute != 0 && minute <= expected);
+                proposals += u64::from(won);
+            }
+            assert_eq!(proposals, expected);
+            assert_eq!(run.ledger.state.frame().spent, 0);
+        }
+    }
+}
+
+#[test]
 fn stronger_ineligible_loses_and_ties_are_stable() {
     for notes in ["[[test]]\n\n[[buckle]]", "[[buckle]]\n\n[[test]]"] {
         let mut run = fixture();
