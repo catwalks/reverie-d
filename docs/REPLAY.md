@@ -1,6 +1,6 @@
 # Replay the M7 synthetic week
 
-[Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [Command reference](CLI.md#replay-the-synthetic-week)
+[Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [First study](M7C_RESULTS.md) · [Command reference](CLI.md#replay-the-synthetic-week)
 
 **Development branch `0.0.2`.** Each real study requires its own owner decision. Approval to build and run offline tests does not authorize a model call. Replay ignores `REVERIE_HOME`. It never registers a job, opens an old pilot, alters the system clock or fetches a feed.
 
@@ -140,7 +140,13 @@ python3 -ISB crates/reverie-cli/examples/m7_gateway.py \
   --codex-chatgpt "$adapter" --adapter-sha256 "$adapter_sha256"
 ```
 
-The companion checks the signed-in model catalog at `https://chatgpt.com/backend-api/codex/models`. A catalog lookup uses account access and performs no inference. Only a live, reserved request may go to `https://chatgpt.com/backend-api/codex/responses`. The companion checks the same login again before each request. The gateway watches the lease during the transfer, discards HTTP headers and error bodies, and verifies the streamed completion. An interruption cannot undo a request already received by the provider. The CLI, gateway and companion are separately pinned by the operator. `replay verify` cannot attest to provider-side processing.
+The companion checks the signed-in model catalog at `https://chatgpt.com/backend-api/codex/models`. A catalog lookup uses account access and performs no inference. Only a live, reserved request may go to `https://chatgpt.com/backend-api/codex/responses`. The companion checks the same login again before each request. The gateway watches the lease during the transfer. An interruption cannot undo a request already received by the provider. The CLI, gateway and companion are separately pinned by the operator. `replay verify` cannot attest to provider-side processing.
+
+Use the matching gateway and companion from the same revision. After the [first study](M7C_RESULTS.md#failure-and-offline-checks), their private pipe handshake changed to `m7-v2`. The study agreement and fixtures remain `m7-v1`. An old gateway or companion cannot complete the new handshake.
+
+For a Responses request the companion requires HTTP 200 and checks any effective model headers. It sends the gateway a fixed media category and length-prefixed body chunks. The gateway rejects an HTML label. A missing or generic label can accompany a valid server-sent event stream. The catalog still requires JSON.
+
+The gateway buffers at most 32 MiB of response bytes in memory before releasing any to the actor. It requires a matching model on `response.created` or `response.completed` and exactly one successful completion. The requested slug or a dated release of that slug is accepted. Conflicting model reports, error events, HTML, ordinary JSON, incomplete frames and duplicate completions stop the exchange. The lease must still be valid before delivery. No raw response body or header is written to disk. These checks also apply with recording disabled.
 
 ## Review between sessions
 
@@ -164,10 +170,10 @@ Keep all study files accessible only to the owner and designated operator. The s
 | `recordings/N/input.json` | Opt-in exact study instruction, delivered envelope when applicable, output schema, initial workspace, request baseline and clocks. |
 | `recordings/N/events.jsonl` | Opt-in visible CLI messages, commands, projected results, file operations, status, elapsed times and reported token counts. |
 | `recordings/N/tools-K.json` | Opt-in local calls and textual results present in counted request `K`. Repeated context is deduplicated with session-local call numbers. |
-| `recordings/N/response-K.jsonl` | On the opt-in ChatGPT route, visible completed messages and tool calls, timing, reported model and usage per completed request. |
+| `recordings/N/response-K.jsonl` | On the opt-in ChatGPT route, request time, HTTP 200 and media category when available, verified visible messages and tool calls, reported model and usage. A handled failure before validation ends with `unverified`. |
 | `recordings/N/output.json` | Opt-in final visible message, workspace after the process stopped, elapsed time, requests used and session totals. |
 
-Times in the summary's `at` fields are offsets from virtual start. Envelopes, expiry, snooze, cooldown and receipt times use virtual Unix seconds. A complete run ends at offset 604,800. A partial one reports the last virtual instant and last scheduled scan. A confirmed start indicates successful execution of the pinned program. Without session recording, actual reads and tool actions remain unknown. With recording, `N` is the generation, including setup, and `K` is a study-wide request number. Distinguish an available file from a demonstrated read and a requested command from its result. Count session totals and per-request usage separately to avoid double counting. Rejected requests and interrupted sessions can leave partial records. An incomplete record cannot prove success.
+Times in the summary's `at` fields are offsets from virtual start. Envelopes, expiry, snooze, cooldown and receipt times use virtual Unix seconds. A complete run ends at offset 604,800. A partial one reports the last virtual instant and last scheduled scan. A confirmed start indicates successful execution of the pinned program. Without session recording, actual reads and tool actions remain unknown. With recording, `N` is the generation, including setup, and `K` is a study-wide request number. Distinguish an available file from a demonstrated read and a requested command from its result. Count session totals and per-request usage separately to avoid double counting. Rejected requests and interrupted sessions can leave partial records. An incomplete record cannot prove success. A `transport` entry shows only that the companion checked the response headers. A `completed` entry shows that the gateway verified a stream. Use the CLI events and ledger separately to establish what the writer received and which outcomes were accepted.
 
 The optional recorder selects known visible fields. It discards raw streams, stderr, unknown event details, private reasoning, provider IDs and authentication headers. The input is the exact study material sent to the CLI. Internal provider instructions are outside this record. Treat visible text and commands as private, untrusted data. Keep the complete directory and any review copies outside version control and delete them under the approved retention terms.
 
@@ -181,7 +187,7 @@ Create `run/STOP` to request a stop. Withdrawing the approval also blocks dispat
 "$bin" replay inspect --study "$study"
 ```
 
-Compare reserved attempts, confirmed starts, debits and receipts. If a writer is uncertain, first verify that the original execution, descendants, provider requests and destination effects are settled. Only then use `replay reconcile --study DIR GENERATION --stopped` with exactly one of the following dispositions.
+Compare reserved attempts, confirmed starts, debits and receipts. If a writer is uncertain, first verify that the original execution, descendants, provider requests and destination effects are settled. Local process exit, an HTTP success status or a closed socket alone cannot establish remote completion. Only then use `replay reconcile --study DIR GENERATION --stopped` with exactly one of the following dispositions.
 
 - `--release` closes a stopped initialization.
 - `--no-feedback` closes a spark without relevance training and keeps the debit.

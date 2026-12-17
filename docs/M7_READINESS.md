@@ -2,16 +2,18 @@
 
 [Protocol](M7_PLAN.md) · [Reproduction and operations](REPLAY.md) · [Private worksheet](M7_REVIEW.md) · [Roadmap](ROADMAP.md#revised-m7-experiments)
 
+**Historical preflight.** The [first M7c study](M7C_RESULTS.md) consumed this approval and stopped during setup. The artifact hashes below identify the original build. The current gateway and companion include a subsequent offline correction.
+
 ## Verification for the authorized study
 
-**2026-12-17 · `0.0.2` · Ready for the single approved study.** The owner selected synthetic mixed delivery, the existing Codex ChatGPT sign-in through a separate first-party adapter, `gpt-6.2-sol` at medium effort, operator review and expanded private recording for up to seven days. The [protocol](M7_PLAN.md) and [operator guide](REPLAY.md) govern this run. The account check queried the model catalog without requesting inference. The following process results use local synthetic replies.
+**2026-12-17 · `0.0.2` · Preflight passed for the single approved study.** The owner selected synthetic mixed delivery, the existing Codex ChatGPT sign-in through a separate first-party adapter, `gpt-6.2-sol` at medium effort, operator review and expanded private recording for up to seven days. The [protocol](M7_PLAN.md) and [operator guide](REPLAY.md) govern this run. The account check queried the model catalog without requesting inference. The following process results use local synthetic replies.
 
 | Tested artifact | SHA-256 |
 | --- | --- |
 | Release supervisor at `1ab8c82` | `b7dfb05bf3a82483cf815b2d3707d25f0b4db2efc712e7428ca951c04ba9aa7b` |
 | Standalone x86-64 Linux Codex CLI 0.178.0 | `fd1a66f8a2b9da897fab5da8918ed8fa34c821e16ab15c1ecf3dc82dce89d3f4` |
-| [Foreground gateway](../crates/reverie-cli/examples/m7_gateway.py) at `0aea148` | `23da4ca0b57134b27849af4c3cea97b72f5ff5f311a70507be31533587017ba2` |
-| [Separate release companion](../crates/reverie-cli/examples/m7_chatgpt/adapter.rs) at `0aea148` | `5da0467ab8bb8db889e6a229330e2732a06ae6870d016cf6c85592e9af5e2253` |
+| Foreground gateway at `0aea148` | `23da4ca0b57134b27849af4c3cea97b72f5ff5f311a70507be31533587017ba2` |
+| Separate release companion at `0aea148` | `5da0467ab8bb8db889e6a229330e2732a06ae6870d016cf6c85592e9af5e2253` |
 
 The host, toolchain, material manifest, default simulation horizons and decision checks below still apply. Both repeated reference comparisons and mixed checks matched the earlier reports byte for byte. The final immediate and 180-second stand-in runs took 163.897 and 180.326 seconds with identical report bytes. Under concurrent disk load earlier three-minute targets took 217.890 and 188.385 seconds. A 420-second target took 420.294 seconds. Short pacing targets can overrun under load. The real ceiling and dispatch reserve stay independent.
 

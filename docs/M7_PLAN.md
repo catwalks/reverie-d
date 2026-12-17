@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**First study approved · 2026-12-17.** The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. The owner subsequently approved one isolated synthetic mixed study with Codex CLI, `gpt-6.2-sol` at medium effort, the existing ChatGPT sign-in through a separate first-party adapter, and up to 64 model requests. The designated operator reviews exact revisions independently of the writer. The [operator guide](REPLAY.md) describes the execution and recording controls. No earlier pilot authorization carries forward.
+**First study stopped at initialization · 2026-12-17.** The [run report](M7C_RESULTS.md) records the consumed authorization and the unresolved first request. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. The owner approved one isolated synthetic mixed study with Codex CLI, `gpt-6.2-sol` at medium effort, the existing ChatGPT sign-in through a separate first-party adapter, and up to 64 model requests. The designated operator reviews exact revisions independently of the writer. The [operator guide](REPLAY.md) describes the execution and recording controls. No earlier pilot authorization carries forward.
 
 ## What we want to learn
 
@@ -101,7 +101,7 @@ For each failure, save the smallest reproducing sequence, expected decision, act
 
 ## M7c Supervised Codex loop
 
-**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. Live behavior remains untested.
+**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. The [first live attempt](M7C_RESULTS.md) ended before a spark could be delivered.
 
 ### Before the first launch
 
