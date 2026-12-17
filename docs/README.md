@@ -31,7 +31,7 @@ Consider the question *Why does the nightly backup fail after sleep?*
 
 ## Experiments and evidence
 
-- **Can a note left after a spark change a later decision?** [Replay the synthetic week](REPLAY.md) on the `0.0.2` branch. The [offline readiness report](M7_READINESS.md) covers scripted results. The [first attempt](M7C_RESULTS.md) stopped during setup. The [full supervised week](M7C_WEEK.md) ran without a spark.
+- **Can a note left after a spark change a later decision?** [Replay the synthetic week](REPLAY.md) on the `0.0.2` branch. The [offline readiness report](M7_READINESS.md) covers scripted results. The [first attempt](M7C_RESULTS.md) stopped during setup. The [first full week](M7C_WEEK.md) and a [week with 128 short phrases](M7C_LEXICON_128.md) ran without a spark.
 - **Which inputs help?** Compare [local feed snapshots](SOURCES.md), [direct RAM measurements](SOMATIC.md) and [both together](MIXED.md). The live observer requires separate permission for each source. These inputs are observation-only.
 - **Can the same question come back?** The [recurrence study](RECURRENCE.md) separates a repeated proposal from a second grant and explains what changes when history expires.
 - **Would a wake have helped?** [Paired observation and private review](EXPERIMENT.md) samples proposals and missed opportunities. A [supervised trial](TRIAL.md) measures actual outcomes under a separate agreement.

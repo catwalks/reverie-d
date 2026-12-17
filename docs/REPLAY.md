@@ -1,6 +1,6 @@
 # Replay the M7 synthetic week
 
-[Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [First study](M7C_RESULTS.md) · [Full week](M7C_WEEK.md) · [Command reference](CLI.md#replay-the-synthetic-week)
+[Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [First study](M7C_RESULTS.md) · [Full week](M7C_WEEK.md) · [128-phrase studies](M7C_LEXICON_128.md) · [Command reference](CLI.md#replay-the-synthetic-week)
 
 **Development branch `0.0.2`.** Each real study requires its own owner decision. Approval to build and run offline tests does not authorize a model call. Replay ignores `REVERIE_HOME`. It never registers a job, opens an old pilot, alters the system clock or fetches a feed.
 

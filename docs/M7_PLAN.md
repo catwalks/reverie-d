@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**Full week completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. Both earlier study approvals are consumed.
+**Two full weeks completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. The [128-phrase comparison](M7C_LEXICON_128.md) covers an interrupted study and a complete fresh week with shorter phrases. No memory change matched the new cards. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. All study approvals are consumed.
 
 ## What we want to learn
 
@@ -103,7 +103,7 @@ For each failure, save the smallest reproducing sequence, expected decision, act
 
 ## M7c Supervised Codex loop
 
-**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. The [first live attempt](M7C_RESULTS.md) ended during initialization. The [fresh study](M7C_WEEK.md) completed the timeline without a proposal.
+**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. The [first live attempt](M7C_RESULTS.md) ended during initialization. The [four-card study](M7C_WEEK.md) and the [short-phrase study](M7C_LEXICON_128.md) completed their timelines without a proposal.
 
 ### Expanded lexicon study
 

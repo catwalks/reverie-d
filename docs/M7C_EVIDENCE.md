@@ -1,6 +1,6 @@
 # M7c · Why did the week stay quiet?
 
-[Supervised week](M7C_WEEK.md) · [Gate rules](PROJECTION.md#handoff-to-the-gate) · [Offline tests](../crates/reverie-cli/src/observer/delivery/replay/tests/selection.rs)
+[Supervised week](M7C_WEEK.md) · [Subsequent 128-phrase studies](M7C_LEXICON_128.md) · [Gate rules](PROJECTION.md#handoff-to-the-gate) · [Offline tests](../crates/reverie-cli/src/observer/delivery/replay/tests/selection.rs)
 
 **Offline investigation · 2026-12-17.** Keep the 0.700 threshold for now. The four approved cards recognized only two new origins in the scheduled week. Both supported the same card, more than eight hours apart. Changing how ties are resolved would only have resurfaced setup material. Lowering the threshold to 0.650 would have let one new memory trigger a proposal on its own.
 

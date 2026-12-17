@@ -4,6 +4,7 @@
 
 - Added [separately pinned setup prompts](docs/REPLAY.md#choosing-a-setup-brief) for an M7c study with at least 128 phrase aliases, including an option for shorter phrases.
 - Fixed M7c supervision continuing after a gateway exited and left its socket file behind.
+- Recorded the [128-phrase studies](docs/M7C_LEXICON_128.md). The complete short-phrase week matched three feed origins and no memory changes.
 - Added [synthetic week replay](docs/REPLAY.md), paired observation and isolated scripted consumers. Synthetic feed support requires explicit delivery permission and independent memory.
 - Added Linux stand-in rehearsal, a separately authorized study supervisor, exact card review, interrupted-run controls and [offline verification results](docs/M7_READINESS.md).
 - Added [private session recording](docs/REPLAY.md#private-records), pinned standalone Codex helpers and an optional [first-party ChatGPT adapter](docs/REPLAY.md#isolated-codex-chatgpt-adapter) for the supervised study.
