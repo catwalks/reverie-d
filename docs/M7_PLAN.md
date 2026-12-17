@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**First study stopped at initialization · 2026-12-17.** The [run report](M7C_RESULTS.md) records the consumed authorization and the unresolved first request. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. The owner approved one isolated synthetic mixed study with Codex CLI, `gpt-6.2-sol` at medium effort, the existing ChatGPT sign-in through a separate first-party adapter, and up to 64 model requests. The designated operator reviews exact revisions independently of the writer. The [operator guide](REPLAY.md) describes the execution and recording controls. No earlier pilot authorization carries forward.
+**Full week completed without a spark · 2026-12-17.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. Delivery and continuity remain inconclusive. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. Both study approvals are consumed.
 
 ## What we want to learn
 
@@ -15,6 +15,8 @@ The third question motivates the real run. A grant and a receipt demonstrate del
 Both earlier M7b rounds stopped early. Keep their identities, inputs, histories and permissions out of these experiments. Continue their agreed cleanup independently. We will use synthetic materials and one new disposable identity. Keep lexical matching, explicit card relationships and simple decay fixed. Defer embeddings, learned relationships, comparative claims about semantic discovery, the [routine wake comparison](TRIAL.md) and further [M8e reliability work](QUALIFICATION.md).
 
 ## Review sheet
+
+The studies used Codex CLI with `gpt-6.2-sol` at medium effort, the existing ChatGPT sign-in through an isolated adapter and a ceiling of 64 model requests per study. The designated operator reviewed exact revisions independently of the writer. The [operator guide](REPLAY.md) describes the execution and recording controls. No earlier pilot authorization carries forward.
 
 | Decision | First-run protocol |
 | --- | --- |
@@ -101,7 +103,7 @@ For each failure, save the smallest reproducing sequence, expected decision, act
 
 ## M7c Supervised Codex loop
 
-**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. The [first live attempt](M7C_RESULTS.md) ended before a spark could be delivered.
+**Primary experiment.** Can a real Codex session use a spark, leave something behind by choice and affect a later session? One disposable workspace persists across ephemeral Codex sessions. The normal [Codex adapter](HARNESS.md) already supports one supervised spark. The timed driver, synthetic mixed delivery and behavioral measurements are implemented on the development branch. The [stand-in rehearsal](M7_READINESS.md) exercises the process path. The [first live attempt](M7C_RESULTS.md) ended during initialization. The [fresh study](M7C_WEEK.md) completed the timeline without a proposal.
 
 ### Before the first launch
 

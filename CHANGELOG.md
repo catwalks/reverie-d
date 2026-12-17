@@ -5,7 +5,8 @@
 - Added [synthetic week replay](docs/REPLAY.md), paired observation and isolated scripted consumers. Synthetic feed support requires explicit delivery permission and independent memory.
 - Added Linux stand-in rehearsal, a separately authorized study supervisor, exact card review, interrupted-run controls and [offline verification results](docs/M7_READINESS.md).
 - Added [private session recording](docs/REPLAY.md#private-records), pinned standalone Codex helpers and an optional [first-party ChatGPT adapter](docs/REPLAY.md#isolated-codex-chatgpt-adapter) for the supervised study.
-- Fixed an overly strict content-type check that [stopped the first M7c study](docs/M7C_RESULTS.md). The gateway now validates the complete event stream and reported model before forwarding a response. Verification used synthetic replies.
+- Fixed an overly strict content-type check that [stopped the first M7c study](docs/M7C_RESULTS.md). The gateway now validates the complete event stream and reported model before forwarding a response. A separate live check passed.
+- Recorded a [full supervised week](docs/M7C_WEEK.md) with no proposals and added a synthetic test for tied evidence selecting the same origin for two cards.
 
 ## [0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) — 2026-12-15
 

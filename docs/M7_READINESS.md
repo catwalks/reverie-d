@@ -2,7 +2,7 @@
 
 [Protocol](M7_PLAN.md) · [Reproduction and operations](REPLAY.md) · [Private worksheet](M7_REVIEW.md) · [Roadmap](ROADMAP.md#revised-m7-experiments)
 
-**Historical preflight.** The [first M7c study](M7C_RESULTS.md) consumed this approval and stopped during setup. The artifact hashes below identify the original build. The current gateway and companion include a subsequent offline correction.
+**Historical preflight.** The [first M7c study](M7C_RESULTS.md) consumed this approval and stopped during setup. The hashes below identify the original build. A separate live check verified the revised adapter and the [fresh study](M7C_WEEK.md) covered the complete week.
 
 ## Verification for the authorized study
 

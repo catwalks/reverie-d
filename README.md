@@ -78,7 +78,7 @@ Expect `quiet  no_memory_files`. A new home has no permission to read your notes
 | Get started | [Installation](docs/INSTALL.md) · [First local proposal](docs/GETTING_STARTED.md) · [Command reference](docs/CLI.md) |
 | Understand the experiment | [Positioning](docs/POSITIONING.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) |
 | Explore the evidence | [Simulation](docs/SIMULATION.md) · [Repeat proposals](docs/RECURRENCE.md) · [Private review](docs/EXPERIMENT.md) |
-| Replay a synthetic week on the development branch | [Offline replay](docs/REPLAY.md) · [M7 readiness](docs/M7_READINESS.md) · [First M7c study](docs/M7C_RESULTS.md) |
+| Replay a synthetic week on the development branch | [Offline replay](docs/REPLAY.md) · [M7 readiness](docs/M7_READINESS.md) · [Supervised week](docs/M7C_WEEK.md) |
 | Observe my notes | [Configuration](docs/CONFIGURATION.md) · [Markdown matching](docs/PROJECTION.md) · [Observation](docs/OBSERVATION.md) |
 | Connect an agent | [Local delivery](docs/DELIVERY.md) · [Supervised sessions](docs/HARNESS.md) · [Trial guide](docs/TRIAL.md) |
 | Manage a home | [Recovery](docs/RECOVERY.md) · [Retention and withdrawal](docs/MAINTENANCE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |

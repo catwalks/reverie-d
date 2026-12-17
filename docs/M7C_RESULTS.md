@@ -1,6 +1,6 @@
 # M7c results · First supervised study
 
-[Protocol](M7_PLAN.md#required-report) · [Preflight and offline cases](M7_READINESS.md) · [Operator guide](REPLAY.md) · [Review worksheet](M7_REVIEW.md)
+[Next study · Complete week](M7C_WEEK.md) · [Protocol](M7_PLAN.md#required-report) · [Preflight and offline cases](M7_READINESS.md) · [Operator guide](REPLAY.md) · [Review worksheet](M7_REVIEW.md)
 
 **Stopped during initialization on 2026-12-17.** The isolated Codex process started. Our adapter refused the first HTTP 200 response before reading its body. There was no verified reply, no initial lexicon and no scheduled scan. This run gives **no evidence about how Codex would respond to a spark**. The single-use approval was consumed. There was no retry.
 
@@ -41,9 +41,9 @@ The [Codex 0.178.0 transport](https://github.com/openai/codex/blob/rust-v0.178.0
 | Absent | Status 51 | Accepted |
 | `text/plain` | Status 51 | Accepted |
 
-The [revised gateway and companion](REPLAY.md#isolated-codex-chatgpt-adapter) check the model and completion before forwarding any bytes. They reject mismatched models, HTML, ordinary JSON, error events and incomplete or duplicate completions. The gateway can privately record the media category without storing raw headers. This change has **only been tested offline**. It cannot recover the first response.
+The [revised gateway and companion](REPLAY.md#isolated-codex-chatgpt-adapter) check the model and completion before forwarding any bytes. They reject mismatched models, HTML, ordinary JSON, error events and incomplete or duplicate completions. The gateway can privately record the media category without storing raw headers. The checks below were offline. The [next study](M7C_WEEK.md#adapter-and-recording) subsequently verified this revision live. It cannot recover the first response.
 
-| Revised artifact, tested offline only | SHA-256 |
+| Revised artifact used in offline checks and the next study | SHA-256 |
 | --- | --- |
 | [Gateway](../crates/reverie-cli/examples/m7_gateway.py) | `14ce41a5a743a227f47edbc285e0ec1f9f4c4c15529b9339d6c070d49b7d8189` |
 | [Companion](../crates/reverie-cli/examples/m7_chatgpt/adapter.rs), local release binary | `573717041c2a19332d72e47eb29ef78d294f3df1e9d76d42984a0d2b8b0474e2` |
@@ -67,4 +67,4 @@ No local writer, descendant, provider socket, gateway or scheduled work remained
 
 **Provider settlement remains unverified.** The operator left generation 1 blocked and reported the missing confirmation to the owner. The [closeout procedure](REPLAY.md#stop-and-closeout) requires independent evidence that the original request and its effects have settled before releasing the initialization. No reconciliation or disposal was performed. Private records and review copies are outside the repository and due for deletion by **2026-12-24 03:00 UTC**. No automatic cleanup was scheduled.
 
-The interrupted study cannot resume. A new comparison would require settlement and fresh authorization. The proposed change is limited to adapter response handling. Hold the supervisor build, materials, model, effort, review process and limits fixed.
+The interrupted study cannot resume. The earlier report extended the settlement requirement to any new study. The [writer rule](DELIVERY.md) applies to this identity. Its unresolved reservation still blocks any replacement writer. The owner subsequently authorized a separate adapter check and a [fresh study](M7C_WEEK.md) with a different identity, workspace, ledger and approval. No earlier reservation was released or reused.
