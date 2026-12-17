@@ -206,7 +206,8 @@ impl Approval {
         if (meta.dev(), meta.ino()) != (expected.dev(), expected.ino())
             || revision(&files::read(&current.dir, "approval.toml".as_ref(), 16384)?) != self.hash
             || !(p.authorized_from..p.authorized_until).contains(&unix_now()?)
-            || socket(&p.provider_socket)? != self.socket_id
+            || socket(&p.provider_socket).map_err(|_| io::Error::other("provider_unavailable"))?
+                != self.socket_id
         {
             return Err(io::Error::other("approval_changed"));
         }

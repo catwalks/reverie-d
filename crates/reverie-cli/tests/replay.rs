@@ -308,6 +308,38 @@ fn approval_is_single_use_and_review_is_an_independent_exact_revision() {
 
 #[test]
 #[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
+fn gateway_departure_during_review_preserves_an_explicit_operator_stop() {
+    use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
+    for (stop, reason) in [(false, "provider_unavailable"), (true, "operator_stop")] {
+        let s = Study::new("exit 10");
+        let gateway = s.serve(1);
+        let mut child = s.command("supervise").spawn().unwrap();
+        wait_for(&mut child, &s.file("request-1.json"));
+        gateway.join().unwrap();
+        // Model the gateway exiting between two supervisor polls.
+        let pid = Pid::from_raw(child.id() as i32);
+        kill(pid, Signal::SIGSTOP).unwrap();
+        assert_eq!(
+            waitpid(pid, Some(WaitPidFlag::WUNTRACED)).unwrap(),
+            WaitStatus::Stopped(pid, Signal::SIGSTOP)
+        );
+        if stop {
+            fs::write(s.file("STOP"), "").unwrap();
+        }
+        fs::remove_file(s.base.path().join("mock.sock")).unwrap();
+        kill(pid, Signal::SIGCONT).unwrap();
+        fails(child.wait_with_output().unwrap(), reason);
+        let report: Value =
+            serde_json::from_slice(&fs::read(s.file("report.json")).unwrap()).unwrap();
+        assert_eq!(report["stop"], reason);
+        assert_eq!(report["writer_active"], false);
+        assert_eq!(s.inspect()["debits"], 0);
+        s.dispose();
+    }
+}
+
+#[test]
+#[ignore = "requires unprivileged Linux namespaces, ip, curl and Python 3"]
 fn stopped_malformed_or_failed_peer_preserves_one_debit() {
     for (action, reason) in [
         ("exit 17", "unsuccessful_exit"),

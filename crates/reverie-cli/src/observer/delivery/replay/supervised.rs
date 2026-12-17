@@ -114,16 +114,20 @@ impl Supervisor {
 
     fn control(&self) -> io::Result<()> {
         self.timer.check()?;
-        if let Some(approval) = &self.approval {
-            approval.check_run(&self.root)?;
-        }
+        // The foreground gateway also watches STOP and can withdraw its
+        // socket before this poll. Preserve the explicit stop reason even
+        // when that happened during the authorization check.
+        let authorization = self
+            .approval
+            .as_ref()
+            .map_or(Ok(()), |approval| approval.check_run(&self.root));
         if self.stop_file.as_ref().is_some_and(
             |p| !matches!(p.symlink_metadata(),Err(e) if e.kind()==io::ErrorKind::NotFound),
         ) || !matches!(self.root.dir.symlink_metadata("STOP"),Err(e) if e.kind()==io::ErrorKind::NotFound)
         {
             return Err(io::Error::other("operator_stop"));
         }
-        Ok(())
+        authorization
     }
 
     fn setup(&self, mixed: bool) -> io::Result<Run> {
