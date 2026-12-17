@@ -2,7 +2,7 @@
 
 [M9 plan](M9_PLAN.md) · [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Three delivered sparks](M7C_LINKED.md)
 
-**Design proposal for review.** The examples below are proposed interfaces. The current CLI, card parser, delivery protocol and Codex adapter do not implement them.
+**Design for M9.** The examples below are proposed interfaces. The current CLI, card parser, delivery protocol and Codex adapter do not implement them.
 
 An agent finishes an investigation with a doubt. *Did the reason note help people recover an argument, or did it just give them a better explanation to repeat?* It can already leave that question on a card. We want it to be able to leave two more things.
 
@@ -57,9 +57,9 @@ The earlier agent supplies the hypothesis and question. Reverie-d supplies the c
 
 The [synthetic observations](../crates/reverie-cli/fixtures/m7-v1/linked.tsv) give the two sets of scores in the same participant order. Three people improved their explanations. All three missed both transfer items. Matching totals alone would be insufficient to establish either the overlap or the identity of the successful participants.
 
-For the first offline comparison, pin a separate typed fixture derived from the released rows. Check the cohort, order, denominators, binary scores and release times before computing aggregates. The day-1 row supplies historical context from the still-visible synthetic workspace only while separately authorized for comparison. It has already aged out of the gate under the [24-hour replay policy](REPLAY.md#timeline-and-authority). Only the day-3 origin supports that wake. Never renew an older observation by including it in a message.
+For the [M9 test](M9_PLAN.md#end-to-end-test-with-codex), pin a separate typed fixture derived from the released rows. Check the cohort, order, denominators, binary scores and release times before computing aggregates. The day-1 row supplies historical context only while separately authorized for comparison. It has already aged out of the gate under the [24-hour replay policy](REPLAY.md#timeline-and-authority). Only the day-3 origin supports that wake. Never renew an older observation by including it in a message.
 
-This fixture exercises presentation. General Markdown does not supply typed measurements automatically. A real input adapter would need a reviewed mapping from permitted fields to a specific view. With insufficient coverage, omit optional comparisons or mark them unknown. Withhold a variant that requires unavailable facts. Never treat absent scores as zero.
+This fixture supplies typed measurements directly. General Markdown does not supply them automatically. A real input adapter would need a reviewed mapping from permitted fields to a specific view. With insufficient coverage, omit optional comparisons or mark them unknown. Withhold a variant that requires unavailable facts. Never treat absent scores as zero.
 
 ### What changed since last time
 
@@ -97,7 +97,7 @@ Treat the template as attributed content inside the envelope. The adapter keeps 
 
 ### From candidate to receipt
 
-1. **Observe.** Assign original identity, channel and time before any matching. Explicit links, aliases, optional semantic retrieval and scripts can propose associations independently. Merge support by original roots. A similarity score, script state or timer supplies no extra witness.
+1. **Observe.** Assign original identity, channel and time before any matching. Explicit links, aliases and scripts can propose associations independently. Merge support by original roots. Script state and timers supply no extra witnesses.
 2. **Select.** Use the shared gate, including habituation once, stable ranking, snooze and budget checks. Silence remains valid. Keep the default card path for cards without contracts. Previewing a message never grants work, trains the gate or changes live state.
 3. **Prepare.** Privately bind the selected card, variant, view, evidence and policy revisions. Keep [`inbox/offer.json`](DELIVERY.md#durable-state-and-repairs) limited to the offer ID and expiry. A message is visible to the writer only through a confirmed grant.
 4. **Recheck.** At claim, revalidate the winning origins, authority, pins and projected facts. Withdraw resolved work. Hold unverifiable work. Invalidate changed content for a new evaluation. Bind the exact rendered message to the grant. An uncertain grant blocks another writer under the [existing protocol](DELIVERY.md#what-grants-authority).
@@ -132,10 +132,6 @@ The gain in each measure is the number of successes with the reason note minus t
 
 Run the handler on bounded authorized observations before lexical filtering. Supply logical time and revision-scoped state. Allow a bounded state update, a request to recheck later, withdrawal of its own suggestion or a candidate with declared references. A timer only asks for a recheck. Missing coverage cannot establish absence or recovery. Commit state and pending suggestions together once per event, including quiet updates. Replaying a claim must not execute the handler a second time.
 
-For the first shadow test, let an approved rule associate an existing memory origin with one card. The runtime assigns a fixed experimental signal under the source cap, preserves the original observation time and merges duplicate paths before scoring. Pin the signal in the fixture. When a script and the ordinary matcher select the same card and origin, retain a single measurement and report both paths. Keep the selection of a message variant separate from the strength of the match.
+In the M9 test an approved rule can associate an existing memory origin with one card. The runtime assigns a fixed experimental signal under the source cap, preserves the original observation time and merges duplicate paths before scoring. Pin the signal in the fixture. When a script and the ordinary matcher select the same card and origin, retain a single measurement and report both paths. Keep the selection of a message variant separate from the strength of the match.
 
 Isolate the immutable program from the daemon, workspace, credentials, network, model, shell and arbitrary filesystem access. Bound CPU, elapsed time, memory, state, timers and output. Treat every return value as untrusted. Reject invented evidence, undeclared variants, free-form messages and requests to assign scores, start writers or perform effects. A failed invocation contributes no partial state or candidate. Stop using an unverified revision. Keep the ordinary observation path independent.
-
-## Unexpected associations
-
-Scripts express questions the agent can anticipate. A local embedding index could also retrieve a related observation for which it never wrote a rule. For instance, a note about losing the reason for a decision might recall a question about what a backup preserves. Preserve the source of that connection and distinguish a possible analogy from evidence that answers the question. Test retrieval separately from message construction under the [M9 plan](M9_PLAN.md).

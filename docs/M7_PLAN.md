@@ -4,7 +4,7 @@
 
 **Three real sparks delivered and reviewed · 2026-12-17.** The [controlled study](M7C_LINKED.md) recorded three accepted outcomes, three voluntary notes and no changes to the approved cards. A note affected later scores. No note changed the winning card.
 
-**M7c is closed.** This page records the protocol used for those studies. The proposed [M9 plan](M9_PLAN.md) takes the linked week as a baseline for comparing what reaches the agent. It starts offline. No prior study, identity, recording permission or launch allowance carries forward.
+**M7c is closed.** This page records the protocol used for those studies. The [M9 plan](M9_PLAN.md) uses the linked study's synthetic observations for an end-to-end test of agent-authored sparks. No prior study, identity, recording permission or launch allowance carries forward.
 
 **Earlier weeks.** After the [first attempt stopped](M7C_RESULTS.md), the owner authorized a separate live adapter check and a fresh synthetic mixed study. The [week report](M7C_WEEK.md) covers 10,080 quiet scans. A [separate offline comparison](M7C_EVIDENCE.md) tested evidence selection and threshold sensitivity. The [128-phrase comparison](M7C_LEXICON_128.md) covers an interrupted study and a complete fresh week with shorter phrases. No memory change matched the new cards. The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. All study approvals are consumed.
 
@@ -181,4 +181,4 @@ One observed chain from spark to voluntary change to later investigation would d
 
 The [input review](M7C_LINKED.md#what-arrived-and-was-it-meaningful) found three partly informative envelopes. Every claim reported `fresh=false` because its preceding poll had already seen the new origin. An opaque reference could not locate the released observation for the writer. Codex used the workspace to recover the missing context.
 
-The first proposed change is the [message itself](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent). [M9a](M9_PLAN.md#m9a--compare-the-messages-offline) compares both formats against the same synthetic snapshots. It keeps the M7 fixtures intact and separates the reader's judgment of the message from any future test of Codex behavior. M7c provides no result for scripts, embeddings or agent-authored contracts.
+In the [M9 test](M9_PLAN.md#end-to-end-test-with-codex), Codex will write its own [message](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) and a script to recognize a particular result. The test will trace what reached the next session and how Codex used the supplied reference. The original M7 fixtures stay intact.

@@ -6,7 +6,7 @@
 
 **Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7b replay](REPLAY.md) exercises seven synthetic days and rehearses the M7c supervisor offline. The separate [routine trial](TRIAL.md) measures delivery and routine wake outcomes in an opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. [M8b–c](SERVICE.md) bound retries and add opt-in login services. [M8d](MAINTENANCE.md) pins study retention and supports explicit withdrawal and controlled migration. [M8e](QUALIFICATION.md) exercises login services and measures their resource use in synthetic homes. Network acquisition remains planned.
 
-**Proposed next experiment.** The [M9 plan](M9_PLAN.md) starts with an offline comparison of [agent-authored spark contracts](SPARK_CONTRACTS.md). The first change concerns the message inside a grant. Evidence inspection, observation scripts and semantic retrieval would follow separately.
+**Next experiment.** [M9](M9_PLAN.md) combines [agent-authored spark contracts](SPARK_CONTRACTS.md), isolated observation scripts and scoped evidence inspection. A coding agent will write and test the rule, receive its message through the supervised delivery path and inspect the evidence during a later grant.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -171,11 +171,11 @@ Specify time-scaled process noise, range checks, normalization and a freshness d
 
 Return supported singletons and coherent combinations with member IDs, source roots, original times and references. Keep alternatives for Layer 3. A single high preliminary activation must never hide an eligible runner-up or a physical emergency.
 
-### 2.6 Proposed observation scripts and semantic retrieval
+### 2.6 Proposed observation scripts
 
-After assigning origin and time, make permitted observations available independently to explicit and lexical matching, [isolated scripts](SPARK_CONTRACTS.md#observation-scripts) and optional local semantic retrieval. A lexical miss must not hide an observation from the other two paths. The CLI would run isolated handlers and manage derived indexes. The deterministic core would validate the returned associations against supplied evidence and policy before using the shared gate.
+After assigning origin and time, make permitted observations available to [isolated scripts](SPARK_CONTRACTS.md#observation-scripts) independently of explicit links and lexical matches. The CLI would run the handlers. The deterministic core would validate the returned associations against supplied evidence and policy before using the shared gate.
 
-A script could select a card, a reviewed variant and supporting handles, update bounded state, request a recheck or stay quiet. A timer, program state, embedding and second path to an existing origin supply no independent support. Preserve the original channel and age. Enforce expiry and withdrawal across every path. Compare proposed candidates in shadow before considering any effect on delivery.
+A script could select a card, a reviewed variant and supporting handles, update bounded state, request a recheck or stay quiet. A timer, program state or second path to an existing origin supplies no independent support. Preserve the original channel and age. Enforce expiry and withdrawal across every path. An eligible candidate from an approved script can reach supervised delivery under the same policy as any other candidate.
 
 ---
 
@@ -269,7 +269,7 @@ The [implemented envelope](../crates/reverie-core/src/projection/mod.rs) uses a 
 }
 ```
 
-**Proposed M9 extension.** Compare the same envelope with an attributed [message and typed evidence](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) under a versioned opt-in protocol. Preserve `fresh` and distinguish it from [first observation since the previous completed spark](SPARK_CONTRACTS.md#what-changed-since-last-time). Render the reviewed template once. Bind the variant, content and authority to the grant after rechecking the underlying facts. Keep the offer limited to its ID and expiry. Existing consumers retain their current format.
+**Proposed M9 extension.** Add an attributed [message and typed evidence](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) to the envelope under a versioned opt-in protocol. Preserve `fresh` and distinguish it from [first observation since the previous completed spark](SPARK_CONTRACTS.md#what-changed-since-last-time). Render the reviewed template once. Bind the variant, content and authority to the grant after rechecking the underlying facts. Keep the offer limited to its ID and expiry. Existing consumers retain their current format.
 
 ### 4.3 One claim protocol for all transports
 
@@ -473,4 +473,4 @@ $REVERIE_HOME/
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
 9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Both M7b pilot rounds ended early. The [revised M7 plan](M7_PLAN.md) reached [offline verification](M7_READINESS.md) and [three supervised deliveries](M7C_LINKED.md). All study approvals are consumed.
 10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. The [user service](SERVICE.md) can launch a recovery worker at login and bounds unexpected exits outside a poll. [Maintenance](MAINTENANCE.md) can finish due cleanup before restarting.
-11. **[Agent-authored messages and observers](M9_PLAN.md) — proposed.** Compare messages at fixed delivery points, test scoped inspection, then evaluate isolated scripts and semantic retrieval separately. A future supervised study would trace voluntary changes across sessions.
+11. **[Agent-authored sparks](M9_PLAN.md) — planned.** Build contracts, scripts and inspection together. Test the full path with Codex as both the author and the recipient.

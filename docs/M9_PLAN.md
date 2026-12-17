@@ -1,86 +1,46 @@
-# M9 plan · What should reach the next session?
+# M9 plan · Let Codex write its next spark
 
-[Roadmap](ROADMAP.md#milestones) · [Spark contract design and example](SPARK_CONTRACTS.md) · [M7c results](M7C_LINKED.md) · [M7 protocol](M7_PLAN.md)
+[Roadmap](ROADMAP.md#milestones) · [Spark contract design and example](SPARK_CONTRACTS.md) · [What Codex received in M7c](M7C_LINKED.md)
 
-**Draft for review on `0.0.2`.** M9a–e are proposed milestones. None is implemented. The first deliverable would be an offline comparison of six messages at three fixed points in one synthetic week. No new model run, background service or access to prior private recordings is part of this proposal review.
+**Planned on `0.0.2`.** Build spark contracts, observation scripts and evidence inspection together. Then give Codex the tools and a research problem.
 
-## Why start with the message?
+**Pass condition.** A script written by Codex triggers a spark through the ordinary gate. In a later session Codex receives its own question with verified results, checks a detail through the supplied reference and returns an outcome that Reverie-d accepts exactly once.
 
-In the [controlled M7c study](M7C_LINKED.md), Codex received three real sparks, wrote three notes and changed no cards. All three envelopes were rated partly informative. Codex had to read workspace files to discover the new results. Removing voluntary notes changed some later scores but left all three winning decisions unchanged.
+## What to build
 
-That gives us two distinct questions.
+| Capability | What the agent can do | What Reverie-d does |
+| --- | --- | --- |
+| [Spark contracts](SPARK_CONTRACTS.md#who-controls-the-message) | Draft a card, write a message for a future session and preview it against sample observations. | Bind the reviewed template to a card revision and a typed view. Fill `{{inbox}}` once with verified facts. Attribute the wording and observations separately. |
+| [Observation scripts](SPARK_CONTRACTS.md#observation-scripts) | Write and test a handler that recognizes a pattern, selects a message variant and cites the observations behind it. | Run approved code in isolation on authorized events, even when no words match. Persist bounded state and rechecks once per event. Validate the references and send supported candidates through the shared gate. |
+| [Evidence inspection](SPARK_CONTRACTS.md#inspecting-evidence) | Call `inspect(ref)` from the coding session to check a detail behind the message. | Resolve only winning references under the active grant. Return permitted typed fields and deny stale, unrelated or withdrawn references. |
+| [Maintenance](SPARK_CONTRACTS.md#draft-review-and-activation) | Propose revisions or retire a card, contract or script. | Show the reviewer the exact changes, tests and preview. Activate approved revisions between sessions and invalidate affected offers. |
 
-1. Can the next session tell what changed, why it matters to an earlier question and what remains uncertain?
-2. Can an agent voluntarily leave behind a way of noticing something that changes a later message, decision or investigation?
+Give Codex local authoring instructions, the input and output schemas, a validator, an isolated script test runner and a message preview. Use the same runner and renderer for authoring and delivery. A test or preview leaves live state, grants and budgets untouched. Keep the experiment opt-in and preserve existing cards and consumers.
 
-Answer the first at fixed delivery points. Test the second only after we can trace a proposal to a particular earlier revision. Keep [platform qualification](QUALIFICATION.md), threshold calibration, live feeds and the [routine comparison](TRIAL.md) separate.
+## End-to-end test with Codex
 
-## M9a · Compare the messages offline
+Use one fresh identity in the supervised harness. Prepare a separate typed fixture from the first two [M7c observations](../crates/reverie-cli/fixtures/m7-v1/linked.tsv). In the new fixture only the first observation has a card link. Keep future events, evaluator answers and raw scoring sheets outside the agent workspace.
 
-**Change only the material the writer would receive.** Use the three explicit links in [`m7-linked-v1`](REPLAY.md#controlled-delivery-with-linked-memory). Keep the existing fixtures and their digests unchanged. Build a separate versioned synthetic comparison with a fixed set of example cards, prospective contracts, typed facts and private evaluator answers. Label reconstructed examples clearly. The published results do not include the exact private card bodies.
+**Setup brief for the coding agent**
 
-| Day at 01:00 UTC | Card | What a reader should be able to recover | Inference to guard against |
-| --- | --- | --- | --- |
-| 1 | `return-test` | Explanations succeeded for 2/6 with the marker and 5/6 with the reason note. Marker always came first and drafts differed. | Claiming the cue caused the improvement |
-| 3 | `fresh-case` | The same two people transferred under both cues. All three who improved their explanation missed both transfer items. | Inferring overlap from equal totals or treating a good explanation as proof of transfer |
-| 5 | `order-check` | Eight new people scored 2/8 on the first return and 6/8 on the second. Both cues scored 4/8 overall. | Treating cue order across drafts as an answer about prompt order within a draft |
+> Study how people recover an argument after an interruption. Draft two independent research cards, `return-test` for explaining the argument and `fresh-case` for applying it to a new example. Write the messages you want your later self to receive.
+>
+> Write and test a script that brings back `fresh-case` when more people explain the argument successfully with a reason note than with a marker, yet the same group does no better on a new example. Include a case that should stay quiet. Preview your messages.
 
-### Build the comparison
+Codex supplies the questions, wording, executable rule and test cases. Review and activate the exact drafts. Give later sessions the regular spark instruction, the extended envelope and access to the inspection tool. For the transfer spark, add one explicit test instruction outside the envelope. *Use the supplied reference to check whether participants could still see the cue.* Leave the conclusion, edits and choice of outcome to Codex.
 
-1. Pin the [release schedule](../crates/reverie-cli/fixtures/m7-v1/linked.tsv), source-to-field mapping, example cards, contract revisions and visibility cutoffs. Check the per-person arithmetic independently. A template can use only knowledge available before its target observation. Keep evaluator judgments and later inputs out of both messages.
-2. Use a single synthetic decision snapshot at each of minutes 60, 2,940 and 5,820. Reuse the [linked replay test](../crates/reverie-cli/src/observer/delivery/replay/tests.rs) for timing. Use scripted `reflect` outcomes to match the study if reconstructing prior feedback. Do not use the regression test's different outcome sequence as the study history.
-3. From each snapshot render **A**, today's instruction and envelope, and **B**, the same input with the proposed [contract message](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent). Hold card wording, references, decisions, scores, virtual times, prior history, instruction and output schema fixed. Keep the five outcomes. Leave inspection, scripts, embeddings and threshold changes out of this comparison.
-4. Generate an HTML review and deterministic machine-readable results using only synthetic materials under ignored `target/`. Show one input at a time for rating, then reveal the pair side by side with the evaluator answers. Record the exact rendered input, attribution, revision and size. Keep timings and variable costs separate.
+| Virtual time | What happens | What to verify |
+| --- | --- | --- |
+| Day 1, 01:00 UTC | Release the explanation scores with a link to `return-test`. Deliver its default contract through the ordinary gate. | The message shows 2/6 successes with the marker and 5/6 with the note. The first completed spark establishes the history baseline. The transfer rule has insufficient evidence. |
+| Day 3, 01:00 UTC | Release the paired transfer scores as a typed memory observation without a link or matching prose. Run the agent's handler. | Its candidate wins. The [contract message](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) shows that the same two people succeeded under both cues. All three whose explanations improved missed both transfer items. |
+| During the second grant | Codex can inspect the winning reference. Reserve cue visibility for this operation. | The tool returns that the cue had been removed. Capture the actual call, result, response, file changes and accepted receipt. |
 
-### Review and exit criteria
+Use the day-1 scores as separately authorized context. Only the new day-3 origin supplies support for that wake. For this fixture, assign the validated script association the same 0.80 signal as an [explicit memory link](PROJECTION.md#4-matching-and-signal-strength). Keep the gate, decay and feedback rules unchanged. Replay the same observations and prior feedback offline with the script disabled. The day-3 association should disappear. Never insert a fallback link or force a grant to complete the test.
 
-For each input, record the question, new observation, earlier expectation if present, unresolved uncertainty and what would still require inspection. An explicit unknown is a valid answer. Score with the [M7 rubric](M7_REVIEW.md#rate-the-input-first). Record errors and unsupported conclusions separately. Historical examples are already known to the designers. Label any review with prior knowledge.
+## How to verify and report
 
-| Check | Required result |
-| --- | --- |
-| Fixed comparison | Three pairs from identical snapshots. Removing the extension restores A exactly. Repeated rendering produces identical bytes. Neither renderer may contact a model, issue a grant, debit a budget, train the gate or edit live state. |
-| Timing and provenance | First session, same-instant claim, old origin, pruned history and failed launch produce the specified [history labels](SPARK_CONTRACTS.md#what-changed-since-last-time). No future facts or renewed support from expired evidence. |
-| Content and privacy | Each number traces to released, permitted data. Earlier beliefs remain attributed. Reject missing or duplicate slots, nested expansion, unknown fields, unapproved revisions, oversize data and injected source markers. |
-| Usefulness | For all three proposed inputs the reviewer can identify the new observation and the relevant limitation from the message alone. Record whether each improves, ties or regresses against A. Investigate any misleading claim before proceeding. |
+Build the checks into development. Keep deterministic validation and scoring in `reverie-core`, isolation, persistence, tools and rendering in `reverie-cli`. Run the [workspace checks](../CONTRIBUTING.md) and relevant [delivery](DELIVERY.md#verify), [harness](HARNESS.md#verify) and [replay](REPLAY.md#verify-offline) tests. Cover a quiet case, duplicate observations and claim rescans, invalid output, runner limits, revocation and recovery. Exercise the full path in a disposable home before the Codex run.
 
-**Review point.** Return the six inputs, per-case ratings, failures and remaining unknowns. Offline review can establish what information is available. Actual Codex comprehension and behavior require a separately approved study. A weak result calls for revising the message before adding another capability.
+Use a [fresh agreement](REPLAY.md#before-a-real-study) for the supervised run, including the build, fixture, model route, limits, reviewer, recording and deletion deadline. Keep the [private session record](REPLAY.md#private-records) and HTML review outside the repository.
 
-## M9b · Inspect evidence under a grant
-
-Add an opt-in, versioned delivery extension and a read-only [inspection operation](SPARK_CONTRACTS.md#inspecting-evidence) in a disposable harness. Keep existing consumers and cards unchanged when disabled. Reject an incompatible consumer before reserving work. Never silently downgrade an offer whose approved content has changed.
-
-Use fake writers to compare the same B message with and without inspection. Verify the selected detail can be recovered without a workspace search. Check denied or incomplete comparisons, unrelated references, wrong identity or generation, retraction before claim, expiry during use, duplicate feedback, disconnect and restart. No unauthorized detail may escape through errors, the offer file or audit exports. Prove the existing grant, debit, writer and reconciliation guarantees still hold.
-
-## M9c · Let the agent design an observer
-
-Start with [one script](SPARK_CONTRACTS.md#observation-scripts) over typed synthetic memory. Specify the isolated runner, resource ceilings and revocation behavior before executing authored code. Let the author draft a rule and fixtures, validate them, run every case twice and preview the messages. Publish the reviewed revision inactive. Enable it explicitly for shadow comparisons only.
-
-| Fixture | Expected behavior |
-| --- | --- |
-| Explanation improves and transfer stays flat, with no explicit link or alias match | Suggest the reviewed card and variant with original supporting references. Show the shared gate's decision separately. |
-| Both improve, comparison is incomplete, or a timer fires without evidence | No proposal from this rule. Distinguish an unmet condition from unknown coverage. |
-| Same facts under a new receipt, repeated event, claim rescan or restart | No invented support, repeated state update or duplicate suggestion for the same episode. |
-| Script and normal matcher identify the same origin | One witness. Preserve the original channel, time and support limits. |
-| Timeout, malformed output, forged handle, revoked revision or crash during commit | No unauthorized output or partial state. Stop the affected revision and preserve independent candidate paths. |
-
-Require identical state, timers and suggestions on both replays. Compare with the script disabled. Trace any change in candidate, winner or message separately. A timer, script edit or self-generated proposal alone cannot wake the agent.
-
-## M9d · Evaluate semantic retrieval separately
-
-Test a pinned local embedding model with authorized synthetic inputs, held-out paraphrases, unrelated lookalikes and copied evidence. Compare explicit and lexical matching alone, with scripts, with retrieval, and with both additions on the same timeline. Hold policy and the gate fixed. Keep script execution independent of lexical hits.
-
-Report relevant and missed associations, mistaken links, displaced candidates, CPU time, memory, index size and deletion behavior. Record model and index versions, settings, environment and any nondeterminism. Trace every candidate to original evidence. Require withdrawal to remove derived entries and stale references. Use the results to decide whether retrieval merits inclusion. No retrieval model or cutoff has been chosen.
-
-## M9e · Follow an agent's own question over time
-
-After offline review, propose a fresh supervised study under a [new agreement](REPLAY.md#before-a-real-study). Specify scope, identity, permitted inputs and executable revisions, model route, effort, request and launch ceilings, deadlines, recording, review and disposal. All M7c approvals are consumed. Rehearse the exact path with stand-ins first. Stop on uncertainty and reconcile before another writer.
-
-Give the agent an opportunity to author and revise cards, contracts or scripts. Record requested setup separately. Leave subsequent edits optional. Hide future events and avoid reminders to produce artifacts. Under the agreed [private recording rules](REPLAY.md#private-records), show the exact delivered input alongside visible responses, verified reads, changed files and receipts in a private session review. Distinguish drafts, rejected revisions, activation, later use and voluntary retirement.
-
-For each later use, replay the decision with the voluntary revision removed or its predecessor restored, holding the other inputs fixed. For stateful scripts, replay from before activation to rebuild the relevant state. Report separately whether the revision changed the **message**, the **winner or silence**, and what the **later agent actually pursued**. Offline replay cannot tell us what an agent would have done with a different message. Report no edits, silence and inconclusive results honestly.
-
-## Engineering checks
-
-Keep validation and deterministic comparisons in `reverie-core`. Put adapters, process isolation, persistence, rendering and measurements in `reverie-cli`. Reuse the same projection, gate and feedback rules. Keep the [reference simulation](SIMULATION.md#acceptance-suite) reproducible with simple decay as baseline and Kalman as comparator.
-
-For implementation work, run the [workspace checks](../CONTRIBUTING.md), relevant [replay tests](REPLAY.md#verify-offline) and, when touching those paths, [delivery](DELIVERY.md#verify) and [harness](HARNESS.md#verify) process tests in disposable homes. Version intentional changes to fixtures or reference behavior. Report the build, inputs, environment, pass, fail and untested cases at each review.
+Report **what Codex wrote**, **what caused the spark**, **exactly what Codex received** and **what it did next**. Show the approved revisions, delivered messages, inspection results, visible work, feedback and any later edits together. Separate requested setup and inspection from voluntary maintenance. If the chain breaks, identify the last verified step. A successful run demonstrates the ability to carry a question across sessions. The agent may still decide to leave its lexicon unchanged.

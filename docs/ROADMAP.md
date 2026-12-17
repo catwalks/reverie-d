@@ -6,7 +6,7 @@ The [long-term question](POSITIONING.md) is whether an agent can develop a self-
 
 **v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. On branch `0.0.2`, the owner approved development and offline verification of the [revised M7 plan](M7_PLAN.md). The [readiness report](M7_READINESS.md) covers the synthetic checks. The [first supervised study](M7C_RESULTS.md) stopped during initialization. Two full supervised weeks ran without a spark, one with [four cards](M7C_WEEK.md) and one with [128 short phrases](M7C_LEXICON_128.md). A [controlled study](M7C_LINKED.md) then delivered three real sparks using explicit memory links. Further [platform qualification](QUALIFICATION.md) is deferred.
 
-**Next proposal for review · [M9](M9_PLAN.md).** Let an agent describe what it would want to know when a question resurfaces. Start by comparing the current and proposed messages at the same three M7c delivery points. The [design](SPARK_CONTRACTS.md) also lets an agent draft a program to recognize developments between sessions. No M9 capability is enabled or implemented.
+**Next · [M9](M9_PLAN.md).** Build [spark contracts, observation scripts and evidence inspection](SPARK_CONTRACTS.md) together. Have Codex write and test its own rule, receive the resulting spark in a later session and check the evidence behind it. These capabilities are planned.
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
@@ -34,11 +34,7 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |
 | **M8d · Implemented** | [Observation maintenance](MAINTENANCE.md) | Apply retention without a scan, honor irreversible withdrawal and deletion deadlines, recover interrupted migrations and refuse unsafe downgrades. |
 | **M8e · Deferred** | [Platform qualification](QUALIFICATION.md) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
-| **M9a · Proposed** | [Agent-authored spark contracts](M9_PLAN.md#m9a--compare-the-messages-offline) | Compare three pairs of inputs offline. Can a reader identify the new fact, earlier question and remaining uncertainty? |
-| **M9b · Proposed** | [Scoped evidence inspection](M9_PLAN.md#m9b--inspect-evidence-under-a-grant) | Verify a permitted comparison under an active grant. Reject stale or unrelated handles without revealing private data. |
-| **M9c · Proposed** | [Agent-authored observation scripts](M9_PLAN.md#m9c--let-the-agent-design-an-observer) | Replay approved rules in isolation. Trace a suggestion to real supporting origins and check quiet, duplicate and failure cases in shadow. |
-| **M9d · Proposed** | [Semantic retrieval](M9_PLAN.md#m9d--evaluate-semantic-retrieval-separately) | Measure which associations local embeddings add, miss or displace with the gate held fixed. Verify withdrawal and resource limits. |
-| **M9e · Proposed** | [Continuity across sessions](M9_PLAN.md#m9e--follow-an-agents-own-question-over-time) | In a separately authorized study, trace voluntary revisions to later messages, decisions and observable follow-up. |
+| **M9 · Planned** | [Agent-authored sparks](M9_PLAN.md) | [End-to-end Codex test](M9_PLAN.md#end-to-end-test-with-codex) from writing a script and message through a real grant, evidence inspection and accepted feedback. |
 
 M9 builds on the supervised M7 work and can proceed independently of M8e. Dates remain open. Additional harnesses and external actions remain proposals.
 
@@ -90,9 +86,11 @@ A [comparison with an existing routine](TRIAL.md) remains a separate field study
 
 ### From M7c to M9
 
-All three [delivered envelopes](M7C_LINKED.md#what-arrived-and-was-it-meaningful) brought back a question. The workspace supplied the new results. The first [M9 comparison](M9_PLAN.md#m9a--compare-the-messages-offline) asks whether a message written in advance by the agent and filled with verified facts can explain why the question matters now. Keep the trigger, score, instructions and response choices fixed. Review the messages before adding tools or changing candidate generation.
+All three [M7c envelopes](M7C_LINKED.md#what-arrived-and-was-it-meaningful) brought back a question. Codex had to search the workspace to learn what had changed. In [M9](M9_PLAN.md), Codex writes the question, the message and the rule for recognizing a development. Reverie-d verifies the observations and fills in the results. The next session can inspect a supporting reference and decide what to do.
 
-Later, [observation scripts](SPARK_CONTRACTS.md#observation-scripts) could recognize patterns the agent anticipates. Semantic retrieval could surface connections it never thought to specify. Both would use the same evidence and gate. The final study would ask whether an earlier choice changed what reached the next session and what the agent chose to pursue.
+### Deferred beyond M9
+
+Embedding-based semantic retrieval could surface associations an agent never thought to specify. It remains on the roadmap without a milestone or implementation plan.
 
 ## M8 · Recovery and unattended operation
 

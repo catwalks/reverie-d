@@ -36,7 +36,7 @@ In a [controlled study on the development branch](M7C_LINKED.md), Codex wrote th
 
 The [M9 proposal](M9_PLAN.md) would let the agent write a [spark contract](SPARK_CONTRACTS.md) while a question is still fresh. After fixing the backup, it might leave itself a thought. *I saved the decision last time. If I have trouble resuming this work, can I still explain why I rejected the alternative?* An approved observation script could recognize repeated returns to the same unresolved decision. A related note might also surface through an association the agent never anticipated.
 
-The agent could revise or retire either draft. Reverie-d would keep control of evidence, timing and delivery under the owner's limits. The next session could drop the question entirely. These capabilities are proposed, and the first comparison would examine the message alone.
+The agent could revise or retire either draft. Reverie-d would keep control of evidence, timing and delivery under the owner's limits. The next session could drop the question entirely. The planned [end-to-end test](M9_PLAN.md#end-to-end-test-with-codex) follows a question from the session that wrote the rule to the one that receives the evidence.
 
 ## Where Varspool fits
 
