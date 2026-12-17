@@ -7,6 +7,8 @@ use reverie_core::projection::{
 };
 use timeline::START;
 
+mod selection;
+
 fn fixture() -> Run {
     let mut r = Run::scripted(true, false).unwrap();
     r.timeline.released.clear();
