@@ -34,9 +34,9 @@ The daemon uses explicit matching and scoring. It runs without a model generatin
 
 In a [controlled study on the development branch](M7C_LINKED.md), Codex wrote three notes and used earlier work to question an apparent improvement. The questions reached it in the spark. It had to find the new results in the workspace.
 
-The [M9 proposal](M9_PLAN.md) would let the agent write a [spark contract](SPARK_CONTRACTS.md) while a question is still fresh. After fixing the backup, it might leave itself a thought. *I saved the decision last time. If I have trouble resuming this work, can I still explain why I rejected the alternative?* An approved observation script could recognize repeated returns to the same unresolved decision. A related note might also surface through an association the agent never anticipated.
+The [M9 experiment](M9_PLAN.md) lets the agent write a [spark contract](SPARK_CONTRACTS.md) while a question is still fresh. After fixing the backup, it might leave itself a thought. *I saved the decision last time. If I have trouble resuming this work, can I still explain why I rejected the alternative?* An approved observation script could recognize repeated returns to the same unresolved decision. A related note might also surface through an association the agent never anticipated.
 
-The agent could revise or retire either draft. Reverie-d would keep control of evidence, timing and delivery under the owner's limits. The next session could drop the question entirely. The planned [end-to-end test](M9_PLAN.md#end-to-end-test-with-codex) follows a question from the session that wrote the rule to the one that receives the evidence.
+The agent could revise or retire either draft. Reverie-d would keep control of evidence, timing and delivery under the owner's limits. The next session could drop the question entirely. In the [supervised test](M9_RESULTS.md), Codex wrote a rule that brought it back to a question about recovering an argument. It inspected the new evidence and wrote a follow-up note.
 
 ## Where Varspool fits
 

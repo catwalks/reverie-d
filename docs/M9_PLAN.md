@@ -1,8 +1,8 @@
 # M9 plan · Let Codex write its next spark
 
-[Roadmap](ROADMAP.md#milestones) · [Spark contract design and example](SPARK_CONTRACTS.md) · [What Codex received in M7c](M7C_LINKED.md)
+[Results](M9_RESULTS.md) · [Roadmap](ROADMAP.md#milestones) · [Spark contract design and example](SPARK_CONTRACTS.md) · [What Codex received in M7c](M7C_LINKED.md)
 
-**Planned on `0.0.2`.** Build spark contracts, observation scripts and evidence inspection together. Then give Codex the tools and a research problem.
+**Implemented on `0.0.2` for supervised Linux replay.** The [run guide](REPLAY.md#agent-authored-sparks) covers the commands, authoring format, review and recording. This plan records the test conditions. The implementation uses one bounded rule program per identity and two typed views. Ordinary homes retain the current protocol.
 
 **Pass condition.** A script written by Codex triggers a spark through the ordinary gate. In a later session Codex receives its own question with verified results, checks a detail through the supplied reference and returns an outcome that Reverie-d accepts exactly once.
 

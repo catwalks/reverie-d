@@ -6,7 +6,7 @@
 
 **Status — local integration and supervised trial tooling.** [`reverie sim`](SIMULATION.md) exercises the gate with synthetic inputs and a fake consumer. [`reverie init` and `reverie dry-run`](PROJECTION.md) support a bounded Markdown snapshot. [`reverie daemon` and `reverie status`](OBSERVATION.md) persist observation history locally. [Opt-in local delivery](DELIVERY.md) exercises claims, leases, recovery and feedback. [Supervised Codex CLI](HARNESS.md) shares that local coordinator with an interactive wrapper. [M6a](SOURCES.md) observes approved local RSS and Atom snapshots. [M6b](SOMATIC.md) samples a direct RAM metric with separate emergency eligibility. [M6c](MIXED.md) combines these inputs in observation and compares them against memory alone in simulation. [M7a](EXPERIMENT.md) adds same-poll comparisons and private reviewer judgments. [M7b replay](REPLAY.md) exercises seven synthetic days and rehearses the M7c supervisor offline. The separate [routine trial](TRIAL.md) measures delivery and routine wake outcomes in an opt-in home. [M8a](RECOVERY.md) adds persistent stops, local health and opt-in recovery for observation. [M8b–c](SERVICE.md) bound retries and add opt-in login services. [M8d](MAINTENANCE.md) pins study retention and supports explicit withdrawal and controlled migration. [M8e](QUALIFICATION.md) exercises login services and measures their resource use in synthetic homes. Network acquisition remains planned.
 
-**Next experiment.** [M9](M9_PLAN.md) combines [agent-authored spark contracts](SPARK_CONTRACTS.md), isolated observation scripts and scoped evidence inspection. A coding agent will write and test the rule, receive its message through the supervised delivery path and inspect the evidence during a later grant.
+**Supervised M9 experiment.** [M9](M9_PLAN.md) combines [agent-authored spark contracts](SPARK_CONTRACTS.md), bounded observation scripts and scoped evidence inspection in [opt-in Linux replay](REPLAY.md#agent-authored-sparks). The wider design for ordinary homes remains proposed.
 
 **Scope.** One host and one coordinating daemon per identity, with cooperating writers. A month of silence is valid. Memory alone may warrant a wake. External observation, external-only wakes, emergency exceptions and outbound notifications each require separate owner permission. When delivery is uncertain, prefer a missed spark to a repeated effect.
 
@@ -44,7 +44,7 @@ Trust attaches to a reviewed card revision. Authors must deliberately approve te
     - *Somatic / Homeostatic Primitives*: `somatic/strain`, `somatic/stillness`, `somatic/change`
     - *Epistemic / Structural Primitives*: `epistemic/unresolved`, `epistemic/contradiction`, `epistemic/resonance`, `epistemic/recurrence`, `epistemic/novelty`, `epistemic/decay`
   - Unknowns may share `epistemic/novelty`. A shared label never establishes topic recurrence, independent support or eligibility by itself. An empty installation can stay quiet. The [resume scenario](SIMULATION.md) measures what additional cards contribute.
-  - The waking agent can draft a new card within its permitted workspace. Approval is a separate step. [Scoped reference inspection](SPARK_CONTRACTS.md#inspecting-evidence) is proposed.
+  - The waking agent can draft a new card within its permitted workspace. Approval is a separate step. [Scoped reference inspection](SPARK_CONTRACTS.md#inspecting-evidence) is available in M9.
 
 #### Lexicon Card Format (`lexicon/<id>.md`)
 Each entry is a readable Markdown file with YAML frontmatter that encodes both semantic anchors and pre-cortical tendencies:
@@ -123,7 +123,7 @@ On revocation, stop collection, invalidate references, remove affected support a
 
 ### 1.5 Proposed spark contracts
 
-The [M9 design](SPARK_CONTRACTS.md#who-controls-the-message) would extend the display boundary with separately reviewed wording and typed observations. A contract binds an approved card revision to a versioned view and message template. Keep it outside the current Markdown grammar. Pin the exact wording, declared fields and disclosure permissions. A contract can express a hypothesis or question. It cannot grant tools, change policy, admit a new source or serve as supporting evidence.
+The [M9 design](SPARK_CONTRACTS.md#who-controls-the-message) extends the display boundary with separately reviewed wording and typed observations. A contract binds an approved card revision to a versioned view and message template. Keep it outside the current Markdown grammar. Pin the exact wording, declared fields and disclosure permissions. A contract can express a hypothesis or question. It cannot grant tools, change policy, admit a new source or serve as supporting evidence.
 
 The runtime supplies only bounded, verified fields from authorized observations. The previous agent's wording remains attributable and the evidence stays distinguishable from that wording. Treat both as data. Never render arbitrary script text, raw observations or source locators. Keep private comparisons, scripts and messages out of permanent audit exports.
 
@@ -269,7 +269,7 @@ The [implemented envelope](../crates/reverie-core/src/projection/mod.rs) uses a 
 }
 ```
 
-**Proposed M9 extension.** Add an attributed [message and typed evidence](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) to the envelope under a versioned opt-in protocol. Preserve `fresh` and distinguish it from [first observation since the previous completed spark](SPARK_CONTRACTS.md#what-changed-since-last-time). Render the reviewed template once. Bind the variant, content and authority to the grant after rechecking the underlying facts. Keep the offer limited to its ID and expiry. Existing consumers retain their current format.
+**M9 replay extension.** Add an attributed [message and typed evidence](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) to the envelope under a versioned opt-in protocol. Preserve `fresh` and distinguish it from [first observation since the previous completed spark](SPARK_CONTRACTS.md#what-changed-since-last-time). Render the reviewed template once. Bind the variant, content and authority to the grant after rechecking the underlying facts. Keep the offer limited to its ID and expiry. Existing consumers retain their current format.
 
 ### 4.3 One claim protocol for all transports
 
@@ -298,13 +298,13 @@ Stop writing before submitting terminal feedback. If a consumer may still be wri
 
 ## Layer 5 — Agent judgment and feedback
 
-M4 and M5 accept all five outcomes from fake writers or a supervised Codex session. The optional outbox records a local event with no message body. See the [implemented adapter](HARNESS.md) for current limits. The [M7 supervisor](REPLAY.md#review-between-sessions) also supports independent review of card drafts. Reference resolution, contract and script review, authored outbox notes and pushes are future work.
+M4 and M5 accept all five outcomes from fake writers or a supervised Codex session. The optional outbox records a local event with no message body. See the [implemented adapter](HARNESS.md) for current limits. The [M7 supervisor](REPLAY.md#review-between-sessions) also supports independent review of card drafts. M9 adds reference resolution, contract and script review to supervised replay. Authored outbox notes and pushes remain future work.
 
 ### 5.1 Wake cycle
 
 1. Confirm the grant, load the identity and its boundaries, then inspect the approved cards and structured evidence in the envelope.
-2. Choose `reflect`, `explore`, `reach_out`, `dismiss` or `defer`. During an active grant the proposed [inspection operation](SPARK_CONTRACTS.md#inspecting-evidence) could return a permitted, bounded view for a winning reference. Renew the grant during long work.
-3. The agent or human may propose a new card. M9 would also allow optional drafts of contracts and observation scripts. Review exact revisions separately from feedback. On reload retain unaffected state by stable card ID, invalidate pending work tied to old versions and drop dangling edges.
+2. Choose `reflect`, `explore`, `reach_out`, `dismiss` or `defer`. During an active grant the M9 [inspection operation](SPARK_CONTRACTS.md#inspecting-evidence) returns a permitted, bounded view for a winning reference. Renew the grant during long work.
+3. The agent or human may propose a new card. M9 also allows optional drafts of contracts and observation scripts. Review exact revisions separately from feedback. On reload retain unaffected state by stable card ID, invalidate pending work tied to old versions and drop dangling edges.
 4. Finish any identity commit and stop all writing before submitting feedback. The daemon uses the accepted grant to determine the affected cards. External actions and local feedback are separate commits.
 
 ### 5.2 Proposed `reach_out` outbox extensions
@@ -473,4 +473,4 @@ $REVERIE_HOME/
 8. **[Mixed observation](MIXED.md) — implemented.** Test each source combination against the same memory timeline. Track displaced opportunities and distinguish emergency grants from routine grants.
 9. **[Field experiment infrastructure](EXPERIMENT.md) — implemented.** Both M7b pilot rounds ended early. The [revised M7 plan](M7_PLAN.md) reached [offline verification](M7_READINESS.md) and [three supervised deliveries](M7C_LINKED.md). All study approvals are consumed.
 10. **[Observation lifecycle](RECOVERY.md) — implemented.** Enforce durable stops and owner-approved recovery on the foreground daemon. Bound retries across process restarts and resolve interrupted attempts against SQLite. The [user service](SERVICE.md) can launch a recovery worker at login and bounds unexpected exits outside a poll. [Maintenance](MAINTENANCE.md) can finish due cleanup before restarting.
-11. **[Agent-authored sparks](M9_PLAN.md) — planned.** Build contracts, scripts and inspection together. Test the full path with Codex as both the author and the recipient.
+11. **[Agent-authored sparks](M9_PLAN.md) — implemented in supervised replay.** Test contracts, scripts and inspection with Codex as both the author and the recipient.

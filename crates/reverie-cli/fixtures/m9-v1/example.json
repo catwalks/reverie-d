@@ -1,0 +1,18 @@
+{
+  "contracts":[
+    {"card":"return-test","variant":"explain","view":"explanation-v1","default":true,"template":"Can people explain the doubt?\n{{inbox}}\nCheck the order of the cues."},
+    {"card":"fresh-case","variant":"transfer","view":"paired-transfer-v1","template":"I expected better explanations to transfer.\n{{inbox}}\nDid the same people succeed?"}
+  ],
+  "script":{
+    "card":"fresh-case",
+    "rules":[
+      {"when":"complete == 0","remember":"explanation_gain"},
+      {"when":"complete == 1 and explanation_gain > 0 and transfer_gain <= 0","propose":"transfer"}
+    ],
+    "tests":[
+      {"explanation_gain":2,"transfer_gain":0,"expect":"transfer"},
+      {"explanation_gain":2,"transfer_gain":2,"expect":null},
+      {"explanation_gain":2,"transfer_gain":null,"expect":null}
+    ]
+  }
+}

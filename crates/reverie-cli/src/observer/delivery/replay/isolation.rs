@@ -6,8 +6,8 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use super::{Grant, m9};
 use reverie_core::delivery::Completion;
-use reverie_core::projection::Envelope;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -111,9 +111,10 @@ impl Invocation {
         model: &str,
         effort: &str,
         brief: timeline::Brief,
-        envelope: Option<&Envelope>,
+        grant: Option<&Grant>,
         record: Option<u64>,
     ) -> io::Result<Self> {
+        let envelope = grant.map(|g| &g.envelope);
         let scratch = tempfile::Builder::new()
             .prefix("session-")
             .tempdir_in(root)?;
@@ -164,7 +165,24 @@ impl Invocation {
         file.set_permissions(fs::Permissions::from_mode(0o500))?;
         fs::write(base.join("choice.json"), codex::SCHEMA)?;
         let mut bytes = Vec::new();
-        if let Some(env) = envelope {
+        let sparks = matches!(brief, timeline::Brief::Sparks);
+        if sparks {
+            fs::create_dir(base.join("results"))?;
+            fs::write(base.join("spark"), m9::CLIENT)?;
+            fs::set_permissions(base.join("spark"), fs::Permissions::from_mode(0o500))?;
+        }
+        if let Some(g) = grant
+            && sparks
+        {
+            if g.row["envelope"]["spark"]["messages"]
+                .as_array()
+                .is_some_and(|items| items.iter().any(|m| m["view"] == "paired-transfer-v1"))
+            {
+                bytes.extend_from_slice(m9::CHECK.as_bytes());
+            }
+            bytes.extend_from_slice(codex::INSTRUCTION.as_bytes());
+            serde_json::to_writer(&mut bytes, &g.row["envelope"])?;
+        } else if let Some(env) = envelope {
             codex::spark_input(&mut bytes, env)?;
         } else {
             bytes.extend_from_slice(brief.text().as_bytes());

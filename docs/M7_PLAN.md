@@ -181,4 +181,4 @@ One observed chain from spark to voluntary change to later investigation would d
 
 The [input review](M7C_LINKED.md#what-arrived-and-was-it-meaningful) found three partly informative envelopes. Every claim reported `fresh=false` because its preceding poll had already seen the new origin. An opaque reference could not locate the released observation for the writer. Codex used the workspace to recover the missing context.
 
-In the [M9 test](M9_PLAN.md#end-to-end-test-with-codex), Codex will write its own [message](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) and a script to recognize a particular result. The test will trace what reached the next session and how Codex used the supplied reference. The original M7 fixtures stay intact.
+In the [M9 test](M9_RESULTS.md), Codex wrote its own [message](SPARK_CONTRACTS.md#what-changes-for-the-waking-agent) and a script to recognize a particular result. The study traced what reached the next session and how Codex used the supplied reference. The original M7 fixtures stay intact.

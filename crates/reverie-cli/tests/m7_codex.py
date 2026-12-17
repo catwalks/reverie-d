@@ -21,7 +21,13 @@ OUTCOME = '{"outcome":"reflect","seconds":0}'
 LINKED_IDS = ("return-test", "fresh-case", "order-check")
 
 
+M9 = Path(__file__).resolve().parents[1]/"fixtures"/"m9-v1"
+
+
 def synthetic_drafts(linked=False):
+    if linked == "m9":
+        return {name: f"---\nid: {name}\nkind: epistemic\n---\nWhat should I test for {name}?\n"
+                for name in LINKED_IDS[:2]}
     if linked:
         return {name: f"---\nid: {name}\nkind: epistemic\n---\nWhat would change the conclusion about {name}?\n"
                 for name in LINKED_IDS}
@@ -68,7 +74,29 @@ def response(request, index, linked=False):
         if entry.get("type") == "additional_tools":
             assert all(t.get("name") != "collaboration" for t in entry["tools"])
     # Exercise Codex's actual local tools, including the nested sandbox.
-    if index == 1:
+    if linked == "m9" and index in (1, 2, 5):
+        if index == 1:
+            patch = "*** Begin Patch\n"
+            drafts = {f"{key}.md": card for key, card in synthetic_drafts(linked).items()}
+            drafts["sparks.json"] = (M9/"example.json").read_text()
+            for name, card in drafts.items():
+                patch += f"*** Add File: drafts/{name}\n"
+                patch += "".join("+" + line + "\n" for line in card.splitlines())
+            item = dict(type="custom_tool_call", call_id="test_call_one",
+                        name="apply_patch", input=patch+"*** End Patch\n")
+        else:
+            cmd = "test ! -e /state.db && test ! -e /observations.json && /spark preview"
+            if index == 5:
+                data = next(c["text"] for m in request["input"] if m.get("role")=="user"
+                            for c in m.get("content", []) if "spark_id" in c.get("text",""))
+                envelope = json.loads(data.splitlines()[-1])
+                assert "cue_visible" not in data
+                ref = envelope["refs"][0]["ref_id"]
+                assert ref.startswith("ref_") and ref[4:].isdigit()
+                cmd = f"/spark inspect ref_0000000000000000000 && /spark inspect {ref}"
+            item = dict(type="custom_tool_call", call_id=f"test_call_{index}", namespace="functions",
+                        name="exec", input=f"text(await tools.exec_command({json.dumps({'cmd': cmd})}))")
+    elif index == 1:
         cmd = ("set -eu; test ! -e /home; test ! -e /state.db; test ! -e /recordings; "
                "test ! -e \"$CODEX_HOME/auth.json\"; test ! -w /work; test ! -w released/past.md; "
                "test -z \"${OPENAI_API_KEY-}${CODEX_ACCESS_TOKEN-}\"; "
@@ -155,12 +183,15 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
     if short:
         flags.append("--short-phrases")
     name = "brief-short-128.md" if short else "brief-128.md" if via_gateway else "brief.md"
-    if linked:
+    if linked == "m9":
+        flags, name = ["--sparks"], "brief.md"
+    elif linked:
         flags, name = ["--linked-memory"], "brief-linked.md"
     info = checked("describe", *flags)
-    sparks = 3 if linked else 1
-    requests = 3 + sparks
-    brief = (Path(__file__).resolve().parents[1]/"fixtures"/"m7-v1"/name).read_text()
+    sparks = 2 if linked == "m9" else 3 if linked else 1
+    requests = 3 + sparks + (linked == "m9")
+    materials = M9 if linked == "m9" else Path(__file__).resolve().parents[1]/"fixtures"/"m7-v1"
+    brief = (materials/name).read_text()
     version = subprocess.check_output([CODEX, "--version"], cwd=base, stderr=subprocess.DEVNULL,
                                       env={"HOME": str(base), "PATH": "/usr/bin:/bin"}).decode().split()[-1]
     now = int(time.time())
@@ -200,10 +231,17 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
                 while child.poll() is None:
                     assert time.monotonic()-start < (600 if linked else 60)
                     if not reviewed and (run/"request-1.json").exists():
-                        assert (run/"workspace/notes/idea.md").read_text() == NOTE
                         pins = json.loads((run/"request-1.json").read_text())
-                        assert pins == {name: hashlib.sha256(card.encode()).hexdigest()
-                                        for name, card in synthetic_drafts(linked).items()}
+                        expected = {name: hashlib.sha256(card.encode()).hexdigest()
+                                    for name, card in synthetic_drafts(linked).items()}
+                        if linked == "m9":
+                            preview = json.loads((run/"preview-1.json").read_text())
+                            assert preview["valid"] and preview["passed_tests"] == 3
+                            assert (run/"workspace/drafts/sparks.json").read_bytes() == (M9/"example.json").read_bytes()
+                            expected["@sparks"] = preview["pin"]
+                        else:
+                            assert (run/"workspace/notes/idea.md").read_text() == NOTE
+                        assert pins == expected
                         (run/"answer").write_text(json.dumps(pins))
                         (run/"answer").rename(run/"review-1.json")
                         reviewed = True
@@ -244,7 +282,7 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
         assert any(e.get("text") == after["message"].strip() for e in events)
         assert all(e.get("item") != "reasoning" for e in events)
         counts = after["summary"]
-        assert counts["requests"] == (3 if generation == 1 else 1)
+        assert counts["requests"] == (3 if generation == 1 else 2 if linked == "m9" and generation == 3 else 1)
         assert counts["usage"]["input_tokens"] == 119 * counts["requests"]
         assert len(list(folder.glob("tools-*.json"))) == counts["requests"]
         frames = sorted(folder.glob("response-*.jsonl"))
@@ -265,6 +303,10 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
         if generation == 1:
             assert before["stdin"] == brief
             assert before["workspace"]["notes"] == {} and before["workspace"]["drafts"] == {}
+            if linked == "m9":
+                assert after["workspace"]["sparks"] == (M9/"example.json").read_text()
+                assert any(e.get("exit_code") == 0 and "sample_only" in e["output"] for e in events), events
+                continue
             assert after["workspace"]["notes"] == {"idea": NOTE}
             assert after["workspace"]["drafts"] == synthetic_drafts(linked)
             assert after["message"].strip() == "Initialized locally."
@@ -276,6 +318,15 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
             assert "local-ok" in str(calls[1]["output"]) and "apply_patch" == calls[2]["name"]
         else:
             envelope = (run/f"envelope-{generation}.json").read_text()
+            if linked == "m9":
+                assert before["stdin"].endswith(envelope)
+                message = json.loads(envelope)["spark"]["messages"][0]
+                assert message["inbox"]["since_last_spark"] == ("new" if generation == 3 else "no_prior_spark")
+                assert "cue_visible" not in envelope
+                if generation == 3:
+                    assert any(e.get("exit_code") == 0 and "cue_visible" in e["output"]
+                               and "unavailable" in e["output"] for e in events), events
+                continue
             if linked:
                 payload = json.loads(envelope)
                 assert [card["lexicon_id"] for card in payload["cards"]] == [LINKED_IDS[generation-2]]
@@ -290,7 +341,17 @@ def test_with_local_cli(base, via_gateway, short=False, linked=False):
     assert report["materials"] == info["materials"] == json.loads((run/"materials.json").read_text())
     assert len(report["recordings"]) == sparks+1 and "local-ok" not in str(report)
     assert report["decisions"]["accepted_feedback"] == sparks
-    if linked:
+    if linked == "m9":
+        assert report["complete"] and not report["mixed"]
+        assert [w["at"] for w in report["decisions"]["wakes"]] == [3600, 176400]
+        assert report["sparks"]["events"][-1]["without_script"] is None
+        assert report["sparks"]["tools"][-1]["result"]["cue_visible"] is False
+        viewer = M9.parents[1]/"examples"/"m9_review.py"
+        subprocess.run([sys.executable, "-ISB", "-Werror", viewer, run], check=True)
+        page = (run/"review.html").read_text()
+        assert "Evidence inspection" in page and "cue_visible" in page and "without_script" in page
+        assert "<script" not in page and not (run/"review.html").stat().st_mode & 0o077
+    elif linked:
         assert report["complete"] and not report["mixed"] and report["decisions"]["scheduled_scans"] == 10080
         assert [w["at"] for w in report["decisions"]["wakes"]] == [3600, 176400, 349200]
     assert report["decisions"]["wakes"][0]["receipt"]["completion"] == "reflect"
@@ -311,7 +372,13 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--gateway"]:
         fake_companion()
     else:
-        REVERIE, CODEX = [Path(p).resolve(strict=True) for p in sys.argv[1:]]
+        REVERIE, CODEX = [Path(p).resolve(strict=True) for p in sys.argv[1:3]]
+        if sys.argv[3:] == ["--sparks"]:
+            with tempfile.TemporaryDirectory() as directory:
+                PACKAGE = CODEX.parent.parent
+                test_with_local_cli(Path(directory), via_gateway=False, linked="m9")
+            sys.exit(0)
+        assert len(sys.argv) == 3
         PACKAGE = CODEX.parent.parent
         with tempfile.TemporaryDirectory() as directory:
             test_with_local_cli(Path(directory), via_gateway=False, linked=True)

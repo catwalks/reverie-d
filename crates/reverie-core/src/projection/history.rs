@@ -165,6 +165,15 @@ pub struct History {
     pub suppress_unknown_until: u64,
 }
 
+/// A bounded synthetic memory input. The adapter, never the observation
+/// program, supplies identity, release time and the permitted signal.
+#[derive(Clone, Copy)]
+pub struct TypedMemory<'a> {
+    pub fingerprint: Fingerprint,
+    pub released: u64,
+    pub association: Option<&'a str>,
+}
+
 pub struct Scan<'a> {
     pub notes: &'a [String],
     pub feeds: Option<&'a FeedBatch>,
@@ -363,6 +372,78 @@ impl History {
             self,
             frame.map(|f| (f, Delivery::Memory)),
         )
+    }
+
+    fn typed_key(salt: &Fingerprint, fingerprint: &Fingerprint) -> Fingerprint {
+        Sha256::new()
+            .chain_update(b"reverie/typed/v1")
+            .chain_update(salt)
+            .chain_update(fingerprint)
+            .finalize()
+            .into()
+    }
+
+    pub fn typed_id(&self, salt: &Fingerprint, fingerprint: &Fingerprint) -> Option<u64> {
+        let origin = self.origins.get(&Self::typed_key(salt, fingerprint))?;
+        (origin.present && origin.sampled && origin.expires > self.clock?.at).then_some(origin.id)
+    }
+
+    /// A typed observation has no Markdown or aliases. Give it one durable
+    /// identity even when the program is quiet. Rechecks keep its original age.
+    pub fn synthetic_memory(
+        &mut self,
+        lexicon: &Lexicon,
+        scan: Scan<'_>,
+        clock: Clock,
+        frame: &Frame,
+        event: TypedMemory<'_>,
+    ) -> Result<Cycle, Error> {
+        if scan.feeds.is_some() || scan.somatic.is_some() || event.released > clock.at {
+            return Err(Error::InvalidLimits);
+        }
+        let key = Self::typed_key(scan.salt, &event.fingerprint);
+        let prior = self.origins.remove(&key);
+        let mut projected = self.project(lexicon, &scan, clock, Some(clock.elapsed_s), None)?;
+        let expires = event.released.saturating_add(scan.limits.retention_s);
+        let origin = match prior {
+            Some(old) if old.first_seen == event.released && old.present => old,
+            None if clock.at == event.released => {
+                self.serial = self.serial.checked_add(1).ok_or(Error::InvalidHistory)?;
+                projected.activity.first_seen += 1;
+                projected.activity.sampled += 1;
+                Origin {
+                    id: self.serial,
+                    first_seen: event.released,
+                    expires,
+                    present: true,
+                    sampled: true,
+                }
+            }
+            _ => return Err(Error::InvalidHistory),
+        };
+        self.origins.insert(key, origin);
+        if origin.expires.min(expires) > clock.at {
+            projected.activity.replayed += usize::from(prior.is_some());
+            projected.counts.origins += 1;
+            if let Some(card) = event.association
+                && let Some(approved) = lexicon.cards.get(card)
+                && approved.header.kind == super::CardKind::Epistemic
+                && scan.signal_cap > 0.0
+            {
+                let mut trace = Trace::new(
+                    Channel::Memory,
+                    origin.id,
+                    card.to_owned(),
+                    origin.first_seen,
+                    origin.expires.min(expires),
+                    scan.signal_cap.min(0.80),
+                    approved.header.valence,
+                );
+                trace.first_observation = prior.is_none();
+                projected.traces.push(trace);
+            }
+        }
+        projected.finish(lexicon, self, Some((frame, Delivery::Memory)))
     }
 
     /// Only for an explicitly opted-in synthetic experiment. Ordinary scans,

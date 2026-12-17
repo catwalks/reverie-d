@@ -52,6 +52,12 @@ else
 fi
 printf 'notebook:x:%s:%s:Notebook:/notebook:/bin/sh\n' "$user" "$user" > etc/passwd
 printf 'notebook:x:%s:\n' "$user" > etc/group
+if [ -f "$base/spark" ]; then
+    touch spark
+    mkdir spark-results
+    readonly_bind "$base/spark" spark
+    readonly_bind "$base/results" spark-results
+fi
 touch choice.json codex
 readonly_bind "$base/choice.json" choice.json
 readonly_bind "$base/adapter" codex

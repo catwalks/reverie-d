@@ -196,8 +196,27 @@ impl Ledger {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn current(&self, proof: &Proof) -> bool {
+        self.deadline.is_some_and(|d| Instant::now() < d)
+            && self.state.active.as_ref().is_some_and(|a| {
+                !a.uncertain
+                    && a.generation == proof.generation
+                    && a.writer == proof.writer
+                    && a.proof_hash == proof.hash()
+            })
+    }
+
     pub fn checkpoint(&mut self) -> Result<()> {
+        self.checkpoint_with(None)
+    }
+
+    pub fn checkpoint_with(&mut self, state: Option<String>) -> Result<()> {
         let tx = self.db.transaction()?;
+        if let Some(payload) = state {
+            tx.execute_batch("CREATE TABLE IF NOT EXISTS spark_state(singleton INTEGER PRIMARY KEY, payload TEXT NOT NULL) STRICT;")?;
+            tx.execute("INSERT OR REPLACE INTO spark_state VALUES(1,?)", [payload])?;
+        }
         broker::record(&tx, &self.state, &self.policy, Limits::default(), false)?;
         tx.commit()?;
         self.state.events.clear();

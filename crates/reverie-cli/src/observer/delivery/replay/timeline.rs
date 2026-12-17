@@ -37,6 +37,8 @@ pub(super) enum Brief {
     Short128,
     #[cfg(target_os = "linux")]
     LinkedMemory,
+    #[cfg(target_os = "linux")]
+    Sparks,
 }
 
 impl Brief {
@@ -49,6 +51,8 @@ impl Brief {
             Self::Short128 => material!("brief-short-128.md"),
             #[cfg(target_os = "linux")]
             Self::LinkedMemory => material!("brief-linked.md"),
+            #[cfg(target_os = "linux")]
+            Self::Sparks => super::m9::BRIEF,
         }
     }
 }
@@ -61,6 +65,14 @@ const LABELS: &str = material!("labels.tsv");
 const FIXED: &str = material!("offline.json");
 
 pub(super) fn materials(brief: Brief) -> Value {
+    #[cfg(target_os = "linux")]
+    if matches!(brief, Brief::Sparks) {
+        use super::m9;
+        return json!({"version":"m9-v1","start_utc":START,"step_s":STEP,"horizon_s":m9::HORIZON,
+            "memory_changes":2,"feed_deliveries":0,"paced":false,"script_signal":0.8,
+            "sha256":{"observations":revision(m9::OBS),"brief":revision(m9::BRIEF),
+            "guide":revision(m9::GUIDE),"client":revision(m9::CLIENT),"check":revision(m9::CHECK),"link":revision(m9::LINK)}});
+    }
     #[cfg(target_os = "linux")]
     if matches!(brief, Brief::LinkedMemory) {
         return json!({"version":"m7-linked-v1","start_utc":START,"step_s":STEP,"horizon_s":WEEK,
@@ -158,6 +170,11 @@ impl Timeline {
     #[cfg(target_os = "linux")]
     pub fn supervised(brief: Brief) -> Self {
         match brief {
+            Brief::Sparks => {
+                let mut t = Self::build("", "", [[0; 2]; 7]);
+                t.released.clear();
+                t
+            }
             Brief::LinkedMemory => Self::build(
                 LINKED,
                 "",

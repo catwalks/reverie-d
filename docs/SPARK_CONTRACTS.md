@@ -2,7 +2,7 @@
 
 [M9 plan](M9_PLAN.md) · [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Three delivered sparks](M7C_LINKED.md)
 
-**Design for M9.** The examples below are proposed interfaces. The current CLI, card parser, delivery protocol and Codex adapter do not implement them.
+**M9 on `0.0.2`.** The [Linux experiment](REPLAY.md#agent-authored-sparks) implements the two synthetic views, agent-authored rules, review and scoped inspection. The general design below also describes future adapters. Ordinary homes retain their original Markdown, grants and permissions. The YAML and Python examples illustrate the design. The [runnable bundle](../crates/reverie-cli/fixtures/m9-v1/example.json) uses JSON.
 
 An agent finishes an investigation with a doubt. *Did the reason note help people recover an argument, or did it just give them a better explanation to repeat?* It can already leave that question on a card. We want it to be able to leave two more things.
 
@@ -107,13 +107,15 @@ Use two separate comparisons. For repeated script proposals, compare the questio
 
 ### Inspecting evidence
 
-The proposed read-only `inspect(ref)` operation would let the active writer check a comparison without searching unrelated files. Bind resolution to the current identity, grant generation, winning references and authorized view. Recheck the lease, source version, retention and permission on every read. Return bounded typed details or an unavailable result. A guessed, stale, withdrawn or cross-identity handle reveals nothing. Never give the model a path, credential or general search capability through the handle.
+In M9 the active writer calls `/spark inspect REF` to check a comparison without searching unrelated files. Bind resolution to the current identity, grant generation, winning references and authorized view. Recheck the lease, source version, retention and permission on every read. Return bounded typed details or an unavailable result. A guessed, stale, withdrawn or cross-identity handle reveals nothing. Never give the model a path, credential or general search capability through the handle.
 
 Keep raw material, rendered messages, scripts and inspection results out of the permanent audit export. Apply deletion and withdrawal to derived views, state and indexes. Private study recording needs its own agreement and deadline.
 
 ## Observation scripts
 
-An agent can describe a pattern that matters even when no alias matches. For example, it may want to revisit the transfer question only when explanations improve and performance on new examples does not. This proposed handler receives an authorized paired comparison from the runtime. The language and isolation mechanism remain open.
+An agent can describe a pattern that matters even when no alias matches. For example, it may want to revisit the transfer question only when explanations improve and performance on new examples does not. M9 accepts a bounded [rule language](../crates/reverie-core/src/sparks.rs). The agent writes up to 16 ordered rules with up to eight comparisons per condition. The first match may save one integer, request a recheck, withdraw a suggestion or select a declared variant. The runtime binds the current supporting reference. The program cannot select arbitrary sources. Missing fields never compare true. The rule interpreter has no loops or host functions. It limits execution structurally and discards results that take over 100 ms. A fault disables the affected script. The [supervisor](../crates/reverie-cli/src/observer/delivery/replay/m9.rs) checkpoints the pending suggestion, timer and state with the poll. A crashed study remains single-use.
+
+The following pseudocode illustrates the rule in the [example](../crates/reverie-cli/fixtures/m9-v1/example.json).
 
 ```python
 def handle(ctx, event):

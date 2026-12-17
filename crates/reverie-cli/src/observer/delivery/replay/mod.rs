@@ -10,6 +10,8 @@ mod closeout;
 mod isolation;
 mod ledger;
 #[cfg(target_os = "linux")]
+mod m9;
+#[cfg(target_os = "linux")]
 mod recording;
 mod report;
 #[cfg(target_os = "linux")]
@@ -50,6 +52,9 @@ pub(crate) enum Replay {
         /// Pin a memory-only study with three explicitly linked observations and no pacing waits.
         #[arg(long, conflicts_with = "lexicon_128")]
         linked_memory: bool,
+        /// Pin the M9 memory-only contract and observation program study.
+        #[arg(long, conflicts_with_all=["lexicon_128","linked_memory"])]
+        sparks: bool,
     },
     /// Validate the study, consent and executable pins without launching or connecting.
     #[cfg(target_os = "linux")]
@@ -102,6 +107,9 @@ pub(crate) enum Replay {
         /// Halt if this operator-controlled marker appears.
         #[arg(long)]
         stop_file: Option<std::path::PathBuf>,
+        /// Run the M9 author, observer and inspection stand-in.
+        #[arg(long,conflicts_with_all=["mixed","pace_seconds"])]
+        sparks: bool,
     },
     /// Compare paired observation and scripted delivery with no process launches.
     Check {
@@ -136,7 +144,10 @@ impl Replay {
                 lexicon_128,
                 short_phrases,
                 linked_memory,
-            } => approval::describe(if linked_memory {
+                sparks,
+            } => approval::describe(if sparks {
+                timeline::Brief::Sparks
+            } else if linked_memory {
                 timeline::Brief::LinkedMemory
             } else if short_phrases {
                 timeline::Brief::Short128
@@ -156,7 +167,8 @@ impl Replay {
                 mixed,
                 pace_seconds,
                 stop_file,
-            } => supervised::rehearse(mixed, pace_seconds, stop_file),
+                sparks,
+            } => supervised::rehearse(mixed, pace_seconds, stop_file, sparks),
             Self::Check { mixed, trace } => check(mixed, trace),
         };
         eprintln!("cost replay: {} ms elapsed", start.elapsed().as_millis());
@@ -184,6 +196,10 @@ struct Book {
     notes: Documents,
     #[cfg(target_os = "linux")]
     cards: Documents,
+    #[cfg(target_os = "linux")]
+    sparks: Option<m9::Approved>,
+    #[cfg(target_os = "linux")]
+    guide: &'static str,
 }
 
 impl Book {
@@ -196,6 +212,10 @@ impl Book {
             notes: Documents::new(),
             #[cfg(target_os = "linux")]
             cards,
+            #[cfg(target_os = "linux")]
+            sparks: None,
+            #[cfg(target_os = "linux")]
+            guide: timeline::GUIDE,
         })
     }
 }
@@ -205,6 +225,8 @@ struct Poll {
     offer: Option<Offer>,
     enabled: bool,
     repeated: bool,
+    #[cfg(target_os = "linux")]
+    bound: Option<(String, Value)>,
 }
 
 struct Grant {
@@ -221,6 +243,8 @@ struct Run {
     salt: [u8; 32],
     mixed: bool,
     report: Summary,
+    #[cfg(target_os = "linux")]
+    m9: Option<m9::Study>,
 }
 
 impl Run {
@@ -234,6 +258,8 @@ impl Run {
             salt: [42; 32],
             mixed,
             report: Summary::new(trace),
+            #[cfg(target_os = "linux")]
+            m9: None,
         })
     }
 
@@ -244,6 +270,17 @@ impl Run {
             self.mixed.then_some(&self.timeline.feeds),
             &self.salt,
         );
+        #[cfg(target_os = "linux")]
+        if let Some(study) = &self.m9 {
+            return study.project(
+                &mut self.history,
+                &self.book.lexicon,
+                scan,
+                clock,
+                frame,
+                self.book.sparks.as_ref(),
+            );
+        }
         project(&mut self.history, &self.book.lexicon, scan, clock, frame)
     }
 
@@ -258,7 +295,27 @@ impl Run {
 
     fn poll(&mut self, offset: u64, blocked: Option<&'static str>) -> io::Result<Poll> {
         let clock = self.ledger.advance(offset)?;
-        let arrivals = self.timeline.expose(offset);
+        #[allow(unused_mut)]
+        let mut arrivals = self.timeline.expose(offset);
+        #[cfg(target_os = "linux")]
+        let checkpoint = if let Some(study) = self.m9.as_mut() {
+            if offset == m9::FIRST {
+                self.timeline
+                    .released
+                    .insert("returns".into(), m9::LINK.into());
+                arrivals.0 += 1;
+            }
+            if offset == m9::SECOND {
+                arrivals.0 += 1;
+            }
+            study
+                .advance(offset, self.book.sparks.as_ref())?
+                .then(|| study.checkpoint(&self.book.scope))
+        } else {
+            None
+        };
+        #[cfg(not(target_os = "linux"))]
+        let checkpoint = None;
         let frame = self.ledger.state.frame();
         let cycle = self.evaluate(clock, &frame)?;
         let repeated = self.book.lexicon.issue_shadow(&cycle, &frame).is_some();
@@ -272,8 +329,21 @@ impl Run {
         };
         self.report
             .scan(&cycle, offer, arrivals, &frame, repeated, blocked)?;
-        self.ledger.checkpoint()?;
+        #[cfg(target_os = "linux")]
+        let bound = if offer.is_some()
+            && let Some(study) = &self.m9
+        {
+            Some((
+                self.book.scope.clone(),
+                study.extension(&self.book, &self.history, &self.salt, &cycle)?,
+            ))
+        } else {
+            None
+        };
+        self.ledger.checkpoint_with(checkpoint)?;
         Ok(Poll {
+            #[cfg(target_os = "linux")]
+            bound,
             cycle,
             offer,
             enabled,
@@ -289,6 +359,20 @@ impl Run {
         let frozen = self.ledger.advance(offset)?;
         let frame = self.ledger.state.frame();
         let claim = self.evaluate(frozen, &frame)?;
+        #[cfg(target_os = "linux")]
+        if let Some((scope, expected)) = &poll.bound {
+            let study = self
+                .m9
+                .as_ref()
+                .ok_or_else(|| io::Error::other("study_changed"))?;
+            if *scope != self.book.scope
+                || *expected != study.extension(&self.book, &self.history, &self.salt, &claim)?
+            {
+                self.ledger.state.cancel();
+                self.ledger.checkpoint()?;
+                return Ok(None);
+            }
+        }
         let granted = self.ledger.claim(&self.book, offer.offer_id, &claim)?;
         let Reply::Granted {
             context,
@@ -304,9 +388,15 @@ impl Run {
         {
             return Err(io::Error::other("inconsistent_grant"));
         }
-        let row = json!({"at":offset,"offer":offer.offer_id,"generation":context.generation,
+        #[allow(unused_mut)]
+        let mut row = json!({"at":offset,"offer":offer.offer_id,"generation":context.generation,
             "envelope":envelope,"debit":1,"spent_today":self.ledger.state.model.spent,
             "same_issue":poll.repeated});
+        #[cfg(target_os = "linux")]
+        if let Some((scope, extension)) = &poll.bound {
+            row["scope"] = json!(scope);
+            row["envelope"]["spark"] = extension.clone();
+        }
         self.report.pending = Some(row.clone());
         Ok(Some(Grant {
             proof: context,
@@ -328,6 +418,12 @@ impl Run {
             if serde_json::to_value(&receipt)? != serde_json::to_value(&second)? {
                 return Err(io::Error::other("receipt_mismatch"));
             }
+        }
+        #[cfg(target_os = "linux")]
+        if outcome != Completion::NoFeedback
+            && let Some(study) = &mut self.m9
+        {
+            study.baseline = Some(self.history.serial);
         }
         grant.row["receipt"] = json!(receipt);
         grant.row["threshold_after"] = json!(self.ledger.state.model.threshold);

@@ -4,8 +4,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use super::{Grant, m9};
 use reverie_core::delivery::{Completion, Writer};
-use reverie_core::projection::{Envelope, history::History};
+use reverie_core::projection::history::History;
 use rusqlite::params;
 use serde_json::{Value, json};
 
@@ -23,6 +24,7 @@ use crate::observer::store::{self, Failure};
 
 struct Supervisor {
     root: Location,
+    brief: timeline::Brief,
     timer: Timer,
     review: Review,
     approval: Option<Approval>,
@@ -37,6 +39,7 @@ pub(super) fn rehearse(
     mixed: bool,
     seconds: Option<u64>,
     stop_file: Option<PathBuf>,
+    sparks: bool,
 ) -> io::Result<Value> {
     use std::os::unix::fs::PermissionsExt;
     let temp = tempfile::Builder::new()
@@ -46,6 +49,11 @@ pub(super) fn rehearse(
     let root = Location::absolute(temp.path(), false)?;
     let mut supervisor = Supervisor {
         root,
+        brief: if sparks {
+            timeline::Brief::Sparks
+        } else {
+            timeline::Brief::Original
+        },
         timer: Timer::new(seconds.map(Duration::from_secs), None),
         review: Review::default(),
         approval: None,
@@ -65,8 +73,11 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
     let approval = Approval::load(study, hash)?;
     // Linked observations exercise delivery without sleeping between polls.
     // Real execution, review, lease and authorization deadlines still apply.
-    let pace =
-        (!matches!(approval.brief, timeline::Brief::LinkedMemory)).then_some(super::clock::HOUR);
+    let pace = (!matches!(
+        approval.brief,
+        timeline::Brief::LinkedMemory | timeline::Brief::Sparks
+    ))
+    .then_some(super::clock::HOUR);
     let timer = Timer::new(pace, Some(approval.policy.authorized_until));
     let mixed = approval.policy.synthetic_mixed;
     let root = approval.begin()?;
@@ -75,6 +86,7 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
         root,
         timer,
         review: Review::default(),
+        brief: approval.brief,
         approval: Some(approval),
         stop_file: None,
         started: 0,
@@ -91,7 +103,7 @@ pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
 
 impl Supervisor {
     fn brief(&self) -> timeline::Brief {
-        self.approval.as_ref().map(|a| a.brief).unwrap_or_default()
+        self.brief
     }
 
     fn usage(&self) -> io::Result<usize> {
@@ -141,7 +153,14 @@ impl Supervisor {
         for name in ["released", "notes", "drafts"] {
             files::child(&workspace, name.as_ref(), true)?;
         }
-        files::export(&workspace, "GUIDE.md", Some(timeline::GUIDE.as_bytes()))?;
+        let mut book = Book::new(Documents::new())?;
+        let m9 = if matches!(self.brief, timeline::Brief::Sparks) {
+            book.guide = m9::GUIDE;
+            Some(m9::Study::new()?)
+        } else {
+            None
+        };
+        files::export(&workspace, "GUIDE.md", Some(book.guide.as_bytes()))?;
         files::export(&self.root.dir, "approved.json", Some(b"{}"))?;
         let materials = timeline::materials(self.brief());
         files::export(
@@ -159,7 +178,8 @@ impl Supervisor {
         let mut salt = [0; 32];
         getrandom::fill(&mut salt).map_err(|_| io::Error::other("randomness_unavailable"))?;
         Ok(Run {
-            book: Book::new(Documents::new())?,
+            book,
+            m9,
             history: History::default(),
             timeline: Timeline::supervised(self.brief()),
             ledger,
@@ -225,6 +245,9 @@ impl Supervisor {
             "complete":result.is_ok(),"last_virtual":run.ledger.state.now()-timeline::START,
             "read_actions":"unknown","writer_active":run.ledger.state.active.is_some(),"scheduled_work":false,
             "decisions":decisions});
+        if let Some(study) = run.m9 {
+            report["sparks"] = json!({"events":study.events,"tools":study.tools});
+        }
         if let Some(approval) = &self.approval {
             report["mode"] = json!("supervised");
             report["recordings"] = json!(self.recordings);
@@ -286,7 +309,12 @@ impl Supervisor {
         self.review(run, true)?;
         self.resume();
 
-        for index in 0..timeline::SCANS {
+        let horizon = if run.m9.is_some() {
+            m9::HORIZON
+        } else {
+            timeline::WEEK
+        };
+        for index in 0..horizon / timeline::STEP {
             self.control()?;
             let prior = run.history.clone();
             let poll = run.poll(index * timeline::STEP, self.blocked()?)?;
@@ -297,6 +325,18 @@ impl Supervisor {
                 "dispatch_enabled":poll.enabled,"issue_shadow":poll.repeated}),
             )?;
             self.review.compare(run, &prior, &poll)?;
+            if let Some(study) = &mut run.m9
+                && index * timeline::STEP == m9::SECOND
+            {
+                let inputs = run.timeline.notes(&run.book.notes);
+                study.compare(
+                    &run.book,
+                    prior,
+                    timeline::scan(&inputs, None, &run.salt),
+                    &poll.cycle,
+                    &run.ledger.state.frame(),
+                )?;
+            }
             if let Some(offer) = poll.offer.filter(|_| poll.enabled) {
                 self.paused_since = Some(Instant::now());
                 self.release(run)?;
@@ -313,14 +353,14 @@ impl Supervisor {
                         // The reviewer can evaluate the input before seeing
                         // the outcome, without looking at diagnostic scores.
                         let name = format!("envelope-{}.json", grant.proof.generation);
-                        files::export(
-                            &self.root.dir,
-                            &name,
-                            Some(&serde_json::to_vec(&grant.envelope)?),
-                        )?;
+                        let bytes = if run.m9.is_some() {
+                            serde_json::to_vec(&grant.row["envelope"])?
+                        } else {
+                            serde_json::to_vec(&grant.envelope)?
+                        };
+                        files::export(&self.root.dir, &name, Some(&bytes))?;
                     }
-                    let (outcome, status) =
-                        self.invoke(run, &grant.proof, Some(&grant.envelope))?;
+                    let (outcome, status) = self.invoke(run, &grant.proof, Some(&grant))?;
                     grant.row["status"] = json!(status);
                     if outcome == Completion::NoFeedback {
                         // A definitely stopped peer can still have written
@@ -344,7 +384,7 @@ impl Supervisor {
             self.timer.pace(index + 1, || self.control())?;
         }
         self.control()?;
-        run.ledger.advance(timeline::WEEK)?;
+        run.ledger.advance(horizon)?;
         Ok(())
     }
 
@@ -361,6 +401,14 @@ impl Supervisor {
         self.control()?;
         let next = Snapshot::read(&self.root)?;
         let proposals = self.review.snapshot.proposed(&next, &run.book);
+        if run.m9.is_some() && proposals.contains_key(m9::KEY) {
+            let name = format!("preview-{}.json", run.ledger.state.generation);
+            files::export(
+                &self.root.dir,
+                &name,
+                Some(&serde_json::to_vec(&next.preview())?),
+            )?;
+        }
         // The built-in peer has a fixed script, never use this permission
         // for any owner-supplied executable.
         let accepted = if self.approval.is_none() || proposals.is_empty() {
@@ -402,14 +450,20 @@ impl Supervisor {
         &mut self,
         run: &mut Run,
         proof: &Proof,
-        envelope: Option<&Envelope>,
+        grant: Option<&Grant>,
     ) -> io::Result<(Completion, &'static str)> {
+        let envelope = grant.map(|g| &g.envelope);
+        let standin;
         let (adapter, model, effort) = match &self.approval {
             Some(a) => (
                 a.adapter(),
                 a.policy.model.as_str(),
                 a.policy.effort.as_str(),
             ),
+            None if run.m9.is_some() => {
+                standin = m9::standin();
+                (Adapter::Offline(&standin), "offline-model", "medium")
+            }
             None => (Adapter::Offline(STAND_IN), "offline-model", "medium"),
         };
         let record = self
@@ -422,7 +476,7 @@ impl Supervisor {
             model,
             effort,
             self.brief(),
-            envelope,
+            grant,
             record.then_some(proof.generation),
         )?;
         let renew = |run: &mut Run| -> io::Result<()> {
@@ -500,6 +554,9 @@ impl Supervisor {
                     self.log(run, json!({"process_start":proof.generation}))?;
                 }
                 self.control()?;
+                if done.is_none() && run.m9.is_some() {
+                    m9::tool(run, proof, &self.root, &scratch, grant)?;
+                }
                 if let Some(capture) = recording.as_mut() {
                     capture.drain(self.timer.elapsed().as_millis() as u64, false)?;
                 }

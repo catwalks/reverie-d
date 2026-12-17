@@ -165,6 +165,7 @@ impl Approval {
             timeline::Brief::Lexicon128,
             timeline::Brief::Short128,
             timeline::Brief::LinkedMemory,
+            timeline::Brief::Sparks,
         ]
         .into_iter()
         .find(|&b| revision(&timeline::materials(b).to_string()) == p.fixture_sha256)
@@ -175,7 +176,11 @@ impl Approval {
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         };
-        if (matches!(brief, timeline::Brief::LinkedMemory) && p.synthetic_mixed)
+        if (matches!(
+            brief,
+            timeline::Brief::LinkedMemory | timeline::Brief::Sparks
+        ) && p.synthetic_mixed)
+            || (matches!(brief, timeline::Brief::Sparks) && !p.record_sessions)
             || !p.authorize_codex
             || !p.authorize_workspace_writes
             || !p.retain_private_timeline

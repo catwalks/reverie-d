@@ -1,4 +1,4 @@
-# Replay the M7 synthetic week
+# Replay synthetic observations with a supervised writer
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [First study](M7C_RESULTS.md) · [Full week](M7C_WEEK.md) · [128-phrase studies](M7C_LEXICON_128.md) · [Three live sparks](M7C_LINKED.md) · [Command reference](CLI.md#replay-the-synthetic-week)
 
@@ -68,6 +68,33 @@ On Linux, `reverie replay describe --linked-memory` selects the separate `m7-lin
 The [setup](../crates/reverie-cli/fixtures/m7-v1/brief-linked.md) asks the writer to draft three independent questions using stable IDs. The [schedule](../crates/reverie-cli/fixtures/m7-v1/linked.tsv) releases one synthetic memory at 01:00 UTC on days 1, 3 and 5. Each contains an explicit link to a different question. The preceding notebook remains available. There are no feed arrivals or evaluator labels. The actor sees only the released snapshots at each session. The standard envelope carries reviewed card text and references. The measurements are in the read-only workspace.
 
 An explicit link to an approved epistemic card supplies 0.80 before decay and habituation. The ordinary gate still decides whether to offer a spark. An unknown ID cannot activate a missing card. Changes to approved cards and the writer's own notes can change later decisions. The supervisor runs all 10,080 scans without pacing sleeps and freezes virtual time during delivery and review. All real timeouts, the one-hour ceiling, claim checks and budgets remain in force. This measures behavior given deliberate cues. It cannot estimate spontaneous discovery.
+
+## Agent-authored sparks
+
+On Linux, the [M9 experiment](M9_PLAN.md) uses the same disposable supervisor, with a separate `m9-v1` fixture. The following checks are offline. The CLI check needs the standalone package and the [Linux isolation facilities](#linux-stand-in). It answers model requests locally.
+
+```sh
+cargo build --locked --release
+mkdir -p target/m9
+target/release/reverie replay describe --sparks
+target/release/reverie replay rehearse --sparks > target/m9/rehearsal.json
+python3 -ISB -Werror crates/reverie-cli/tests/m7_codex.py target/release/reverie "$(command -v codex)" --sparks
+```
+
+The [brief](../crates/reverie-cli/fixtures/m9-v1/brief.md) asks the agent to write two cards and one JSON bundle. The [guide](../crates/reverie-cli/fixtures/m9-v1/guide.md) is mounted inside the coding session. The [stand-in example](../crates/reverie-cli/fixtures/m9-v1/example.json) and [typed observations](../crates/reverie-cli/fixtures/m9-v1/observations.json) stay outside it. The actor sees its own drafts, the guide and a released link on day 1. The day-3 scores have no text or explicit link. Both observations use the usual gate. The experimental 0.80 script signal is capped as memory. The supervisor runs 2,942 one-minute scans through day 3 at 01:01 UTC, without pacing sleeps.
+
+For a new supervised run use the printed fixture and build digests in a [single-use agreement](#before-a-real-study). Keep the supervisor policy at `m7-v1`, set `synthetic_mixed = false` and obtain permission for `record_sessions = true`. A changed draft has no authority until reviewed.
+
+- In addition to ordinary cards the agent can write `drafts/sparks.json`. The supervisor interprets a bounded set of comparisons and actions in Rust. No authored shell command, Python code or external process runs as an observation script. The [runtime rules](SPARK_CONTRACTS.md#observation-scripts) describe state, timers and omissions.
+- Inside the session, `/spark preview` checks drafts and runs authored tests against sample inputs. It uses separate example scores to render messages. `/spark inspect REF` accepts the current winning reference and returns typed evidence including cue visibility on the transfer spark. The tool has no general workspace search. The client exchanges bounded requests through a temporary file in notes and per-session read-only replies. The supervisor rechecks the active lease and approved pins.
+- Follow the [review steps](#review-between-sessions) for cards and the reserved `@sparks` entry. Inspect the exact JSON, proposed pins, and `run/preview-N.json` before approving. The bundle pin hashes a compact JSON array of the unmodified bundle string and sorted draft card map. The approved cards must match that map. Rejecting a changed bundle preserves the previous one while the cards are unchanged. Accepting a card change without a newly approved bundle deactivates the old binding. Deleting the bundle proposes removal. Revisions reset script state and invalidate stale offers.
+- The private report's `sparks.events` records the handler state and the day-3 decision with the handler disabled under the same pre-decision history. `sparks.tools` records preview and inspection responses. The envelope carries an opt-in `spark` extension with messages, verified fields and history labels. The harness gives an explicit instruction to inspect the transfer reference. The five feedback choices are unchanged.
+
+After the supervisor and gateway stop, inspect the ledger. For a completed, unexpired study, the following command writes a private `review.html` inside the sealed run. Use the absolute study path in `study`. The report includes visible commands, responses, workspace changes and tool results. Keep it private and remove it with the [run](#stop-and-closeout).
+
+```sh
+python3 -ISB crates/reverie-cli/examples/m9_review.py "$study/run"
+```
 
 ## Before a real study
 
@@ -166,9 +193,9 @@ The gateway buffers at most 32 MiB of response bytes in memory before releasing 
 
 ## Review between sessions
 
-The actor sees only already released Markdown, its own work, the guide and the current input. Feed snapshots, future events, labels, control files, the active pin table, grant proofs and the coordinator stay outside the workspace. Neither the actor nor its cards can widen access. The writer receives approved card wording and selected references. Only independent review can promote drafts.
+The M7 actor sees only already released Markdown, its own work, the guide and the current input. [M9](#agent-authored-sparks) also exposes two scoped tools. Feed snapshots, future events, labels, control files, the active pin table, grant proofs and the coordinator stay outside the workspace. Neither the actor nor its cards can widen access. The writer receives approved card wording and selected references. Only independent review can promote drafts.
 
-1. After initialization or a spark, look for `run/request-N.json`, where `N` is the grant generation. Inspect proposed `run/workspace/drafts/ID.md` against the [card format](PROJECTION.md#approved-card-revisions). Each writable area accepts at most 32 flat Markdown files, 16 KiB each, with lowercase IDs of at most 64 characters. Reject wording that copies sources or includes private details, locators or upstream identifiers.
+1. After initialization or a spark, look for `run/request-N.json`, where `N` is the grant generation. Inspect proposed `run/workspace/drafts/ID.md` against the [card format](PROJECTION.md#approved-card-revisions). Each writable area accepts at most 32 flat files including the optional M9 bundle, 16 KiB each, with lowercase IDs of at most 64 characters. Reject wording that copies sources or includes private details, locators or upstream identifiers.
 2. Prepare `review-N.json` outside the workspace. The JSON object contains only approved ID and exact SHA-256 pairs from the request. For a removal use the requested `remove:PRIOR_DIGEST`. Omit rejected entries. To reject everything, submit `{}`. Publish by atomic rename into `run/`. Never edit a proposal on the writer's behalf.
 3. Unanswered proposals remain inactive after 180 real seconds. Wrong hashes, invalid accepted cards, unexpected workspace input or changed permissions stop the study. An unapproved edit or removal preserves the prior active revision. Approval invalidates stale offers and takes effect at the next scheduled scan. Initial cards take effect at offset zero.
 

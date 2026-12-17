@@ -6,7 +6,7 @@ The [long-term question](POSITIONING.md) is whether an agent can develop a self-
 
 **v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. On branch `0.0.2`, the owner approved development and offline verification of the [revised M7 plan](M7_PLAN.md). The [readiness report](M7_READINESS.md) covers the synthetic checks. The [first supervised study](M7C_RESULTS.md) stopped during initialization. Two full supervised weeks ran without a spark, one with [four cards](M7C_WEEK.md) and one with [128 short phrases](M7C_LEXICON_128.md). A [controlled study](M7C_LINKED.md) then delivered three real sparks using explicit memory links. Further [platform qualification](QUALIFICATION.md) is deferred.
 
-**Next · [M9](M9_PLAN.md).** Build [spark contracts, observation scripts and evidence inspection](SPARK_CONTRACTS.md) together. Have Codex write and test its own rule, receive the resulting spark in a later session and check the evidence behind it. These capabilities are planned.
+**M9 · [End-to-end test passed](M9_RESULTS.md).** Codex wrote and tested its own [observation script and messages](SPARK_CONTRACTS.md). The script brought back a question that otherwise would have stayed quiet. Codex inspected the supporting reference and wrote a follow-up note. This path is opt-in and limited to [supervised Linux replay](REPLAY.md#agent-authored-sparks).
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
@@ -34,7 +34,7 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |
 | **M8d · Implemented** | [Observation maintenance](MAINTENANCE.md) | Apply retention without a scan, honor irreversible withdrawal and deletion deadlines, recover interrupted migrations and refuse unsafe downgrades. |
 | **M8e · Deferred** | [Platform qualification](QUALIFICATION.md) | Exercise native host recovery, sustained reliability and resource usage on each platform. |
-| **M9 · Planned** | [Agent-authored sparks](M9_PLAN.md) | [End-to-end Codex test](M9_PLAN.md#end-to-end-test-with-codex) from writing a script and message through a real grant, evidence inspection and accepted feedback. |
+| **M9 · Implemented in supervised replay** | [Agent-authored sparks](M9_PLAN.md) | [Two real sparks](M9_RESULTS.md) with verified evidence, script-dependent delivery, scoped inspection and accepted feedback. |
 
 M9 builds on the supervised M7 work and can proceed independently of M8e. Dates remain open. Additional harnesses and external actions remain proposals.
 
