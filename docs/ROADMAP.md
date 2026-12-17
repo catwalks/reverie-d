@@ -4,7 +4,7 @@
 
 The [long-term question](POSITIONING.md) is whether an agent can develop a self-directed stream of thought across sessions. The milestones below test how associations surface, when they help and how to keep the agent and owner in control. Measuring how a line of inquiry develops across sessions remains open.
 
-**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. On branch `0.0.2`, the owner approved development and offline verification of the [revised M7 plan](M7_PLAN.md). The [readiness report](M7_READINESS.md) covers the synthetic checks. A real Codex run and model usage still require separate approval. Further [platform qualification](QUALIFICATION.md) is deferred.
+**v0.0.1 is an experimental developer preview.** It includes M1 through M7a, the M7c trial tools and M8a–d recovery controls. Both M7b observation rounds ended early. On branch `0.0.2`, the owner approved development and offline verification of the [revised M7 plan](M7_PLAN.md). The [readiness report](M7_READINESS.md) covers the synthetic checks. The owner has since approved one isolated mixed Codex study under the [M7c limits](M7_PLAN.md#limits-and-stops). Further [platform qualification](QUALIFICATION.md) is deferred.
 
 The simulator, preview, observer, fake writers and supervised Codex CLI integration share one gate. The daemon defaults to observation only. Before unattended operation, compare shadow results with a consented routine and review the [recurrence findings](RECURRENCE.md).
 
@@ -26,7 +26,7 @@ Simple decay remains the baseline. Keep the scalar Kalman model as a comparator.
 | **M7b · Pilot stopped** | Two observation-only rounds | Both ended early. Keep their histories separate and honor their disposal agreements. No conclusion about delivered usefulness. |
 | **M7b-1 · Implemented** | [Experiment clock](M7_PLAN.md#m7b-1-experiment-clock) | Reproduce timed decisions under both event-driven and paced replay. Keep process limits on real time. |
 | **M7b-2 · Implemented** | [Fast decision checks](M7_PLAN.md#m7b-2-fast-decision-checks) | Replay changing notes and feed snapshots. Check restraint, budgets, expiry and duplicate handling before any real launch. |
-| **M7c · Awaiting live approval** | [One Codex identity over seven virtual days](M7_PLAN.md#m7c-supervised-codex-loop) | Trace real launches, receipts, voluntary edits and later decisions within about one real hour. The [routine comparison tools](TRIAL.md) already exist. |
+| **M7c · One study authorized** | [One Codex identity over seven virtual days](M7_PLAN.md#m7c-supervised-codex-loop) | Trace real launches, receipts, voluntary edits and later decisions within about one real hour. The [routine comparison tools](TRIAL.md) already exist. |
 | **M8a · Implemented** | [Observation lifecycle and health](RECOVERY.md) | Enforce a durable stop, reviewed restart authority, absolute deadlines and a cumulative poll limit across processes. |
 | **M8b · Implemented** | [Failure handling and recovery](RECOVERY.md#retries-and-repair) | Retry temporary outages within a persistent limit, preserve committed state across crashes and report clock gaps and faults. |
 | **M8c · Implemented** | [User services](SERVICE.md) | Register, inspect, disable and remove an observation service. Bound worker relaunches across logins. |

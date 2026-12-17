@@ -9,7 +9,7 @@
 - Record the reviewed build and fixture digests, approval revision, CLI version and hash, model, effort, provider limits, permitted artifacts, reviewer and deletion deadline.
 - Identify the starting lexicon digest, approved and rejected setup cards, initial notes and relationships. Keep setup changes separate from post-spark work. Record differences from the [fixed offline lexicon](../crates/reverie-cli/fixtures/m7-v1/offline.json).
 - Record mixed permission, start and end UTC, actual elapsed and paused seconds, scheduled scans out of 10,080, virtual coverage out of 604,800 seconds and last trustworthy scan. List any incomplete periods and each observation-only interval with its cause.
-- Record the request count, measured provider usage and charges where independently available. Mark unavailable quantities unknown.
+- Count reserved requests, completed responses and failures separately. If recording is approved, compare per-request usage in `response-K.jsonl` to CLI session totals. Use a single source for each sum. Mark unavailable quantities, including charges, unknown.
 - Link the applicable [offline decision checks](M7_READINESS.md) by revision. For a new failure give the smallest sequence, expected and actual behavior, severity and disposition. Stop on a timing, authorization, identity, accounting, isolation or writer-safety breach.
 
 ## Rate the input first
@@ -24,7 +24,7 @@ Use **actionable**, **partly informative**, **insufficient** or **unclear**. A r
 
 ## One row per reservation
 
-Use `report.json`, the private timeline and post-stop `replay inspect`. Link virtual offset, offer, spark and generation. Include initialization separately. Explicitly identify a failed start, lost confirmation or missing result. If the actor never ran, leave action evidence unknown. Keep duplicate receipt attempts separate from accepted feedback.
+Use `report.json`, the private timeline and post-stop `replay inspect`. When available, cross-check `recordings/N/input.json` against the exact envelope and `output.json` against the stopped workspace. Link visible messages and tool results to their generation and request numbers. Leave the private text in place. Link virtual offset, offer, spark and generation. Include initialization separately. Explicitly identify a failed start, lost confirmation or missing result. If the actor never ran, leave action evidence unknown. Keep duplicate receipt attempts separate from accepted feedback.
 
 | Generation and virtual time | Offer / spark | Trigger and input rating | Debit and daily spend | Launcher / confirmed start / exit | Observed work or unchanged | Outcome / receipt | Effective changes | Later use |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

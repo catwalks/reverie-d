@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Simulation](SIMULATION.md) · [Paired observation](EXPERIMENT.md) · [Delivery](DELIVERY.md) · [Codex harness](HARNESS.md)
 
-**Offline checks complete · 2026-12-16.** The owner authorized development and offline verification on `0.0.2`. See the [operator guide](REPLAY.md) and [readiness report](M7_READINESS.md). The owner must separately approve the real study, model usage and permitted artifacts before M7c. No earlier pilot authorization carries forward.
+**First study approved · 2026-12-17.** The [readiness report](M7_READINESS.md) covers the offline checks on `0.0.2`. The owner subsequently approved one isolated synthetic mixed study with Codex CLI, `gpt-6.2-sol` at medium effort, the existing ChatGPT sign-in through a separate first-party adapter, and up to 64 model requests. The designated operator reviews exact revisions independently of the writer. The [operator guide](REPLAY.md) describes the execution and recording controls. No earlier pilot authorization carries forward.
 
 ## What we want to learn
 
@@ -26,7 +26,7 @@ Both earlier M7b rounds stopped early. Keep their identities, inputs, histories 
 | Execution | At most 180 real seconds per invocation, one writer at a time. No automatic launch retries |
 | Feed input | Separate opt-in for synthetic mixed evidence in the isolated experiment only. External-only delivery remains blocked |
 | Lexicon | Codex authors drafts. An independent reviewer can approve exact revisions between sessions. No required edits |
-| Review and retention | Owner and experiment operator only. Proposed disposal of private run artifacts within seven real days after the run, earlier on withdrawal |
+| Review and retention | Owner and experiment operator only. Expanded private recording is authorized for this run. Dispose of private run artifacts within seven real days of startup, earlier on withdrawal |
 | Approval | Owner reviews this plan and specifies the authorized scope before work begins. Record the approved revision, model, effort, usage ceiling and permitted artifacts before the first real launch |
 
 The time and launch limits are ceilings. Zero proposals, launches or edits are valid observations. A run with no real spark cannot establish that the live loop works. Do not force a wake, extend the window or tune the inputs to obtain one.
@@ -136,7 +136,7 @@ Keep the agent's notes and proposed cards separate from the active approval tabl
 
 ## How to judge the result
 
-Capture a private timeline with virtual time and actual elapsed time. Link a decision to its offer, grant, process start, outcome and receipt by local identifiers. Keep grant proofs, credentials, raw source text and private reasoning out of reports. The current adapter discards child streams. The [private records](REPLAY.md#private-records) include launch confirmations, receipts, file changes and one-edit comparisons. If a read or action cannot be verified, mark it unknown.
+Capture a private timeline with virtual time and actual elapsed time. Link a decision to its offer, grant, process start, outcome and receipt by local identifiers. Keep grant proofs, credentials, raw source text and private reasoning out of reports. The [private records](REPLAY.md#private-records) include launch confirmations, receipts, file changes and one-edit comparisons. For this study, record exact study instructions and envelopes, workspace snapshots before and after, visible responses, observable tool calls and results, elapsed times and measured usage. Discard raw streams, hidden reasoning, credentials and upstream identifiers. If a read or action cannot be verified, mark it unknown.
 
 | Question | Evidence for the reviewer |
 | --- | --- |

@@ -4,6 +4,7 @@
 
 - Added [synthetic week replay](docs/REPLAY.md), paired observation and isolated scripted consumers. Synthetic feed support requires explicit delivery permission and independent memory.
 - Added Linux stand-in rehearsal, a separately authorized study supervisor, exact card review, interrupted-run controls and [offline verification results](docs/M7_READINESS.md).
+- Added [private session recording](docs/REPLAY.md#private-records), pinned standalone Codex helpers and an optional [first-party ChatGPT adapter](docs/REPLAY.md#isolated-codex-chatgpt-adapter) for the supervised study.
 
 ## [0.0.1](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1) — 2026-12-15
 

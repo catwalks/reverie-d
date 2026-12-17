@@ -2,7 +2,7 @@
 
 [Roadmap](ROADMAP.md#revised-m7-experiments) · [Protocol](M7_PLAN.md) · [Readiness](M7_READINESS.md) · [Command reference](CLI.md#replay-the-synthetic-week)
 
-**Development branch `0.0.2`.** The offline commands are approved. A real study requires a separate owner decision. Replay ignores `REVERIE_HOME`. It never registers a job, opens an old pilot, alters the system clock or fetches a feed.
+**Development branch `0.0.2`.** Each real study requires its own owner decision. Approval to build and run offline tests does not authorize a model call. Replay ignores `REVERIE_HOME`. It never registers a job, opens an old pilot, alters the system clock or fetches a feed.
 
 ## Offline commands
 
@@ -77,13 +77,24 @@ delete_by = 0
 authorize_codex = false
 authorize_workspace_writes = false
 retain_private_timeline = false
+record_sessions = false
 synthetic_mixed = false
 reviewer = "owner"
+
+# Optional for the standalone Codex package. Omit this entire table for a stand-in.
+[codex_helpers]
+bwrap = "REPLACE_WITH_SHA256"
+rg = "REPLACE_WITH_SHA256"
+code_mode_host = "REPLACE_WITH_SHA256"
 ```
 
 Use integer Unix seconds. The window is start-inclusive and end-exclusive. At startup more than 190 seconds must remain. Allow the full hour for a complete study. `delete_by` must cover the authorization window and fall within seven real days of startup. `max_requests` can be 1–10,000. The reviewer is the owner or a designated `operator` independent of the writer. All three execution, write and private-retention permissions must be true for this protocol. The CLI version is an owner attestation. The supervisor hashes the executable and checks a fresh pinned copy before each dispatch. Use a self-contained executable compatible with the isolated environment. A symlink or a launcher requiring an unavailable installation tree will fail.
 
-The owner supplies the SHA-256 of the exact reviewed TOML bytes through a trusted channel. The hash binds the invocation to those bytes. The host account and operator remain trusted. Use a fixed copy of the reviewed build for the entire study and its closeout.
+Use the canonical `bin/codex` executable for the standalone Linux package. The optional `codex_helpers` table pins `codex-resources/bwrap`, `codex-path/rg` and `bin/codex-code-mode-host` under that package. The launcher checks and copies only these three helpers alongside the pinned executable. A missing helper or digest mismatch stops the run. The package uses a separate user namespace, a private mount root and a nested Codex sandbox. The only persistent write locations for its tools are `/work/notes` and `/work/drafts`.
+
+`record_sessions` defaults to false. Turn it on only with explicit permission for [expanded private records](#private-records). The one-shot approval hash covers the flag and helper pins. Read access to the study gives access to these unencrypted records.
+
+The owner or their designated operator pins the SHA-256 of the exact reviewed TOML bytes through a trusted channel. The hash binds the invocation to those bytes. The host account and operator remain trusted. Use a fixed copy of the reviewed build for the entire study and its closeout.
 
 ```sh
 "$bin" replay verify --study "$study" --approval "$approved_sha256"
@@ -95,13 +106,13 @@ Only after separate live approval, the operator can run `reverie replay supervis
 
 ## Provider boundary
 
-The [launcher](../crates/reverie-cli/src/observer/delivery/replay/isolation.rs) creates fresh Linux namespaces for each invocation. The writer sees isolated process state, an empty temporary home, read-only system tools and libraries, and the released workspace. Its writable persistent areas are `notes/` and `drafts/`. A separate reply directory receives the structured result. The adapter shares the [standard spark instruction and outcome schema](../crates/reverie-cli/src/observer/delivery/harness/codex.rs). It requests ephemeral workspace-write execution with user configuration ignored and web search disabled. Only setup receives the brief.
+The [launcher](../crates/reverie-cli/src/observer/delivery/replay/isolation.rs) creates fresh Linux namespaces for each invocation. The writer sees isolated process state, an empty temporary home, read-only system tools and libraries, and the released workspace. Its writable persistent areas are `notes/` and `drafts/`. A separate reply directory receives the structured result. The adapter shares the [standard spark instruction and outcome schema](../crates/reverie-cli/src/observer/delivery/harness/codex.rs). It requests ephemeral execution with user configuration ignored and web search disabled. The standalone profile disables delegation and denies tool access to the reply directory. Only setup receives the brief.
 
 The writer has loopback only. The [local bridge](../crates/reverie-cli/src/observer/delivery/replay/provider.py) runs outside the writer's PID and filesystem view. It forwards only `POST /v1/responses` to an **owner-approved authenticated adapter** listening on a local Unix socket. The socket and its private parent must belong to the operator. No host Codex login, API key, ambient proxy or caller authorization header is passed through. Socket identity and consent are rechecked.
 
-The adapter must accept HTTP with a known body length and a JSON request, add its own credentials, enforce the approved upstream and model, return an HTTP response including any streamed events, and close the connection. The bridge limits requests to 16 MiB, checks the model and any supplied reasoning effort, and rejects server-side search, requested background work and explicit storage. It reserves one request durably before forwarding, even if the connection subsequently fails. When the ceiling is exhausted, new requests are refused and subsequent scans can continue without delivery.
+The adapter must accept HTTP with a known body length and a JSON request, add its own credentials, enforce the approved upstream and model, return an HTTP response including any streamed events, and close the connection. The bridge limits requests to 16 MiB, checks the model and any supplied reasoning effort, and rejects server-side search, requested background work and explicit storage. It filters tool declarations both at the top level and inside the input, including delegation and outreach. It reserves one request durably before forwarding, even if the connection subsequently fails. When the ceiling is exhausted, new requests are refused and subsequent scans can continue without delivery.
 
-**A request count cannot bound tokens or currency.** The operator must arrange any required hard cost control and confirm provider retention separately. Reverie never retrieves credentials or starts an authenticated gateway. Real CLI compatibility, billing and external retention are untested. A local stand-in supplies the socket during the offline process tests. Treat the pinned program and host as trusted. Use a disposable account with no unrelated secrets.
+**A request count cannot bound tokens or currency.** The operator must arrange any required hard cost control and confirm provider retention separately. The Reverie executable never retrieves credentials or starts an authenticated gateway. The offline process tests use a local stand-in for the provider. Treat the pinned program and host as trusted. Keep the disposable writer entirely separate from the operator's login.
 
 ### Optional foreground gateway
 
@@ -109,7 +120,27 @@ The source checkout includes a [Python 3.11+ gateway](../crates/reverie-cli/exam
 
 Only after live authorization, run `python3 -ISB crates/reverie-cli/examples/m7_gateway.py --study DIR --approval SHA256 --host HOST` in a private foreground terminal before `replay verify`. Use the approved lowercase hostname alone. Check the displayed destination before entering a dedicated token at the hidden prompt. Never put a credential in the agreement, workspace, command line, terminal history or report. The gateway requires a fresh study. Leave it running for the single session of `supervise`. A startup or provider failure can end the study. Do not restart a consumed study.
 
-The gateway checks the agreement, consumed marker, counted request and current lease. It rechecks after TLS connection setup, sets `store=false` and the approved effort when absent, and refuses conflicting settings, redirects, hosted tools and references to previous responses. It forwards JSON or streamed events from a successful response. It discards upstream error bodies and supplies only its own response headers. It exits on stop, expiry or a completion report. After a crash or a cancelled preflight, stop it manually and verify the private socket is gone. A closed connection cannot retract a request an upstream provider has received. Verify remote settlement and retention independently.
+The gateway checks the agreement, consumed marker, counted request and current lease. The bearer route rechecks after TLS connection setup. The gateway sets `store=false` and the approved effort when absent, and refuses conflicting settings, redirects, hosted tools and references to previous responses. It forwards JSON or streamed events from a successful response. It discards upstream error bodies and supplies only its own response headers. It exits on stop, expiry or a completion report. After a crash or a cancelled preflight, stop it manually and verify the private socket is gone. A closed connection cannot retract a request an upstream provider has received. Verify remote settlement and retention independently.
+
+### Isolated Codex ChatGPT adapter
+
+The [optional companion](../crates/reverie-cli/examples/m7_chatgpt/adapter.rs) is local integration code. It links the login, HTTP and provider libraries from [OpenAI Codex 0.178.0](https://github.com/openai/codex/tree/rust-v0.178.0/codex-rs). It implements the [first-party ChatGPT route](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway) for one standalone Linux Codex client. The worker has no login. Only the companion handles a file-backed ChatGPT sign-in and attaches the official provider headers. It accepts `gpt-6.2-sol` at medium effort with at most 64 requests. A missing or changed sign-in, another credential type, a mismatched model or a redirect fails closed. No token export, refresh, secondary host, proxy or model retry is configured.
+
+Build this component separately only when needed. The [build script](../crates/reverie-cli/examples/m7_chatgpt/build.sh) downloads the public source and dependencies, verifies the archive and dependency lock, then tests and builds under ignored `target/`. It requires stable Rust, curl, tar, a C/C++ toolchain, CMake, Make and Perl. It never accesses a login or starts a study.
+
+```sh
+crates/reverie-cli/examples/m7_chatgpt/build.sh
+```
+
+After owner approval, verify the printed digest and copy the adapter to a private directory outside the repository, mode `0700` for the directory and `0500` for the binary. Use the reviewed absolute path and digest. Keep the gateway in the foreground and wait for its readiness message before running `replay verify`.
+
+```sh
+python3 -ISB crates/reverie-cli/examples/m7_gateway.py \
+  --study "$study" --approval "$approved_sha256" \
+  --codex-chatgpt "$adapter" --adapter-sha256 "$adapter_sha256"
+```
+
+The companion checks the signed-in model catalog at `https://chatgpt.com/backend-api/codex/models`. A catalog lookup uses account access and performs no inference. Only a live, reserved request may go to `https://chatgpt.com/backend-api/codex/responses`. The companion checks the same login again before each request. The gateway watches the lease during the transfer, discards HTTP headers and error bodies, and verifies the streamed completion. An interruption cannot undo a request already received by the provider. The CLI, gateway and companion are separately pinned by the operator. `replay verify` cannot attest to provider-side processing.
 
 ## Review between sessions
 
@@ -130,8 +161,15 @@ Keep all study files accessible only to the owner and designated operator. The s
 | `state.db` | Coordinator, reservations, receipts and private `timeline(seq, at, elapsed_ms, data)`. `at` is virtual UTC in seconds. The timeline links polls, offers, grants, observed process starts, completions and reviews. Reconciliation entries include real UTC. Never export this database. |
 | `requests` | One byte per reserved provider request. The count can exceed successful responses. |
 | `report.json` | Completion or handled stop, coverage, initial lexicon, limits, accounting, wake rows, edits and later reuse. A crash may leave no report. Use `inspect` for current accounting after reconciliation. |
+| `recordings/N/input.json` | Opt-in exact study instruction, delivered envelope when applicable, output schema, initial workspace, request baseline and clocks. |
+| `recordings/N/events.jsonl` | Opt-in visible CLI messages, commands, projected results, file operations, status, elapsed times and reported token counts. |
+| `recordings/N/tools-K.json` | Opt-in local calls and textual results present in counted request `K`. Repeated context is deduplicated with session-local call numbers. |
+| `recordings/N/response-K.jsonl` | On the opt-in ChatGPT route, visible completed messages and tool calls, timing, reported model and usage per completed request. |
+| `recordings/N/output.json` | Opt-in final visible message, workspace after the process stopped, elapsed time, requests used and session totals. |
 
-Times in the summary's `at` fields are offsets from virtual start. Envelopes, expiry, snooze, cooldown and receipt times use virtual Unix seconds. A complete run ends at offset 604,800. A partial one reports the last virtual instant and last scheduled scan. A confirmed start indicates successful execution of the pinned program. Actual reads and tool actions are unknown. Streams and private reasoning are discarded.
+Times in the summary's `at` fields are offsets from virtual start. Envelopes, expiry, snooze, cooldown and receipt times use virtual Unix seconds. A complete run ends at offset 604,800. A partial one reports the last virtual instant and last scheduled scan. A confirmed start indicates successful execution of the pinned program. Without session recording, actual reads and tool actions remain unknown. With recording, `N` is the generation, including setup, and `K` is a study-wide request number. Distinguish an available file from a demonstrated read and a requested command from its result. Count session totals and per-request usage separately to avoid double counting. Rejected requests and interrupted sessions can leave partial records. An incomplete record cannot prove success.
+
+The optional recorder selects known visible fields. It discards raw streams, stderr, unknown event details, private reasoning, provider IDs and authentication headers. The input is the exact study material sent to the CLI. Internal provider instructions are outside this record. Treat visible text and commands as private, untrusted data. Keep the complete directory and any review copies outside version control and delete them under the approved retention terms.
 
 A later candidate needs selected support to receive credit for a new note origin. Setup, unchanged origins and copies are excluded. The comparison restores one prior edit at a time with the same pre-scan history, gate state and other inputs. `winner_changed` compares winning card sets. `grant_generation` links an actual grant. Question counts use new normalized fragments ending in a question mark. Task closure requires an open fragment to become checked. Relationship counts refer to declarations, including those with inactive endpoints. These are observable changes. A human must judge whether a later session pursued the question.
 
@@ -164,3 +202,9 @@ python3 -ISB -Werror crates/reverie-cli/tests/m7_gateway.py target/release/rever
 ```
 
 The last three commands need the Linux facilities above. The first process group includes a 180-second timeout. The separate hour-long test exercises the sealed approval path, exact review and disposal. Both use only pinned synthetic scripts and local socket replies. The [gateway tests](../crates/reverie-cli/tests/m7_gateway.py) also need the release binary, Python 3.11+ and the OpenSSL command. They generate a disposable certificate and exercise streaming over a local Unix socket pair with a synthetic token. Restrict `--include-ignored` to this test binary. Other suites have separately authorized login-manager tests.
+
+For an explicitly selected standalone Codex package, the [CLI compatibility check](../crates/reverie-cli/tests/m7_codex.py) uses the real pinned executable with a synthetic model peer. Run it from the workspace root with the intended release binary. Both the direct and foreground-gateway paths use disposable homes and local replies. The test never starts the authenticated companion.
+
+```sh
+python3 -ISB -Werror crates/reverie-cli/tests/m7_codex.py target/release/reverie "$(command -v codex)"
+```

@@ -2,11 +2,11 @@
 
 [Protocol](M7_PLAN.md) · [Reproduction and operations](REPLAY.md) · [Private worksheet](M7_REVIEW.md) · [Roadmap](ROADMAP.md#revised-m7-experiments)
 
-**2026-12-16 · `0.0.2` development branch · M7b-1 and M7b-2 passed offline.** Ready for the owner to decide whether to authorize M7c. Real execution remains on hold. No real Codex executable, account, provider, model credits, private notes or pilot state participated. The tests used synthetic identities, embedded inputs, disposable workspaces and local stand-ins.
+**2026-12-16 · `0.0.2` development branch · M7b-1 and M7b-2 passed offline.** This is the original pre-authorization report. Measurements below refer to the listed builds, before the optional CLI helpers and expanded recording were added. No real Codex executable, account, provider, model credits, private notes or pilot state participated. The tests used synthetic identities, embedded inputs, disposable workspaces and local stand-ins.
 
-## Owner decision still required
+## Decisions requested at readiness
 
-The next decision is whether to authorize one fresh, supervised identity. Review the [agreement fields](REPLAY.md#before-a-real-study) before any launch.
+The following checklist applied to the initial [agreement](REPLAY.md#before-a-real-study). The owner subsequently authorized one study under the [M7c protocol](M7_PLAN.md). Each new study needs its own authorization.
 
 1. Pin the build and materials, the actual self-contained Codex executable and its owner-verified version, the supported model and reasoning effort.
 2. Choose memory-only or explicitly opt into synthetic mixed delivery. Confirm read and write scope, exact-revision reviewer, permitted private artifacts and disposal deadline.
