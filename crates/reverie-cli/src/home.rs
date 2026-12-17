@@ -19,7 +19,7 @@ const CONFIG_BYTES: usize = 1 << 20;
 const LEXICON_BYTES: usize = 16 << 20;
 const CONSENT: &str = r#"version = 1
 
-# Authorize only curated local Markdown mirrors. For optional feed snapshots see docs/SOURCES.md.
+# Authorize only curated local Markdown mirrors. For optional feed snapshots see docs/user/SOURCES.md.
 [memory]
 roots = []
 max_files = 128
@@ -56,9 +56,9 @@ hook_delay_s = 10
 cooldown_s = 300
 outbox = false
 
-# Optional paired observation and private reviews are described in docs/EXPERIMENT.md.
-# Direct RAM observation and emergency settings are optional. See docs/SOMATIC.md.
-# Automatic observation recovery requires a separate opt-in. See docs/RECOVERY.md.
+# Optional paired observation and private reviews are described in docs/developer/EXPERIMENT.md.
+# Direct RAM observation and emergency settings are optional. See docs/user/SOMATIC.md.
+# Automatic observation recovery requires a separate opt-in. See docs/user/RECOVERY.md.
 # [harness]
 # workspace = "/absolute/path/to/disposable-identity"
 # interactive = "/absolute/path/to/codex"

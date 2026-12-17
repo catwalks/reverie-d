@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -36,6 +37,16 @@ def build_cli(binary, target):
                 raise ValueError("Binary still contains a local home path")
 
 
+def archive_readme(name, tag, work):
+    # Guides live in the source tree. Point archive readers at the matching tag.
+    text = Path(name).read_text(encoding="utf-8")
+    url = f"https://github.com/catwalks/reverie-d/blob/{tag}/"
+    text = re.sub(r"\]\((?=docs/|(?:CHANGELOG|CONTRIBUTING|SECURITY)\.md\b)", f"]({url}", text)
+    dest = work / name
+    dest.write_text(text, encoding="utf-8", newline="\n")
+    return dest
+
+
 def package(target):
     compiler = subprocess.check_output(["rustc", "-vV"], text=True)
     if f"host: {target}" not in compiler.splitlines():
@@ -59,12 +70,13 @@ def package(target):
 
     with tempfile.TemporaryDirectory(dir=dist) as tmp:
         work = Path(tmp)
-        files = [binary, Path("LICENSE"), Path("README.md"), Path("README.zh-CN.md")]
+        files = [binary, Path("LICENSE")]
+        files.extend(archive_readme(name, tag, work) for name in ("README.md", "README.zh-CN.md"))
         if Path("NOTICE").is_file():
             files.append(Path("NOTICE"))
         files.extend(collect(metadata, target, work))
         members = {p.name: p for p in files}
-        members["START_HERE.md"] = Path(f"docs/releases/{tag}.md")
+        members["START_HERE.md"] = Path(f"docs/user/releases/{tag}.md")
         path = work / name
         if windows:
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:

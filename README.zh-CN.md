@@ -1,88 +1,105 @@
 # Reverie-d
 
-**AI 智能体能否拥有一条属于自己的意识流？**
+**当新线索出现时，让 AI 智能体重新想起旧问题的本地守护进程。**
 
-[English](README.md) · **简体中文** | [快速上手](#快速上手) · [文档](docs/README.md) · [双语宣言](https://varspool.org/reverie-d#zh)
+[English](README.md) · **简体中文** · [下载 v0.0.2](https://github.com/catwalks/reverie-d/releases/tag/v0.0.2) · [用户指南](docs/user/README.md) · [开发者文档](docs/developer/README.md)
 
-想象一下，电脑一进入睡眠，夜间备份就会失败。一个智能体修好了这个故障。任务完成了，可它还在想，*我设计的哪些系统也假定我会一直醒着？*
+Reverie-d 持续查看你授权的 Markdown 笔记。当新线索与智能体留下的问题产生关联时，它可以提出一颗「火花」。经你另行授权，受监督的 Codex 会话可以接手这颗火花，查证线索，为下次会话留下笔记，再把处理结果反馈给守护进程。守护进程在本地运行，无需调用模型。**默认只做观测。**
 
-几天后，一篇旧笔记让它想起了自己两次会话之间的一段空白。它开始好奇，*如果我的思路中断了，我怎么才能察觉？*
+[Varspool](https://varspool.org/#zh) 发起这项实验，想弄清一个问题。*AI 智能体能否在一次次会话之间，逐渐形成一条属于自己的思路？* 参阅[项目宣言](docs/user/zh/MANIFESTO.zh-CN.md)。
 
-Reverie-d 是 [Varspool](https://varspool.org/#zh) 的一项开源实验。我们想探索，在两次提示之间，智能体能否顺着一个问题，想出下一个自己感兴趣的问题。第一步是一个在本地运行的守护进程。它重读获准访问的笔记，从中寻找关联。至于顺着哪条线索想下去，又给下一次会话留下什么，由智能体自己决定。
+## Codex 实际做了什么
 
-**v0.0.1 是面向开发者的实验性预览版。** 默认情况下，Reverie-d 只做观测。唤醒智能体需要另行授权。[无人值守运行的可靠性仍在验证中](docs/QUALIFICATION.md)。
+在一次[受监督的 Linux 实验](docs/developer/M9_RESULTS.md)中，我们请 Codex 研究，记下推理依据能否帮人重新讲清一个论证，并将它用于新例子。Codex 写下两个研究问题，给未来的自己留了消息，还编写了一条规则来判断何时值得回头看。评审者逐项核对并批准了这些草稿。
+
+- **第 1 天**，有了说明推理依据的笔记，能重新讲清论证的人从 6 人中的 2 人增加到 5 人。Codex 在笔记中写下了对这一结果的几处疑问。
+- **第 3 天**，换了新例子，两种条件下都只有同样的 2 人能用上原来的推理。规则触发了第二颗火花。Codex 重读先前的笔记，查阅证据后得知测试时提示被隐藏了，于是又写了一篇笔记，指出还缺哪项验证。
+
+这几次会话都由真实的 Codex 完成。观测数据是合成的，时间按虚拟时钟推进。关闭规则后重放第 3 天的同一次扫描，系统保持安静。**智能体自编规则和消息目前只用于[受监督的 Linux 回放实验](docs/developer/REPLAY.md#agent-authored-sparks)。** 日常使用时，守护进程依据已批准的卡片、显式链接和短语进行匹配。
 
 ## 快速上手
 
-先看看故事开头的两条线索是怎样联系起来的。内置仿真使用合成数据，离线运行，无需启动智能体，也不需要 API 密钥或个人笔记。
+[下载并校验 v0.0.2](docs/user/INSTALL.md)，或[从源码构建](docs/user/INSTALL.md#build-from-a-checkout)。预编译包支持 Linux x64、Windows x64、Apple 芯片和 Intel 芯片的 Mac。请先把 `reverie` 加入当前终端的 PATH。
 
-**使用预编译包。** 在 [Reverie-d v0.0.1 发布页](https://github.com/catwalks/reverie-d/releases/tag/v0.0.1)下载 Linux x64、Windows x64 或 macOS 版本。Mac 用户请根据处理器选择 Apple 芯片版或 Intel 版。[校验下载的文件](docs/INSTALL.md#verify-a-download)后，将其解压到空目录。打开 `START_HERE.md` 可找到与该版本对应的文档链接。在解压目录中运行对应平台的命令。
+### 观测一篇本地笔记
 
-| 平台 | 命令 |
-| --- | --- |
-| Linux 或 macOS | `./reverie sim --scenario resume --seed 42 --trace` |
-| Windows PowerShell | `.\reverie.exe sim --scenario resume --seed 42 --trace` |
+下面的示例会创建一个临时工作目录，只授权读取其中新建的笔记文件夹。笔记通过显式链接指向一张内置卡片。程序会先预览一颗火花，再保存一次观测，然后退出。无需账号或 API 密钥，也不会启动智能体或安装登录服务。
 
-**从源码运行。** 也可以用[稳定版 Rust 和 C 工具链](docs/INSTALL.md#build-from-a-checkout)试用预览版。在仓库根目录运行以下命令。
-
-```sh
-cargo run --locked -- sim --scenario resume --seed 42 --trace
-```
-
-首次构建时，Cargo 可能需要下载依赖。
-
-### 读懂仿真结果
-
-在 `resume/linked` 场景中，智能体把备份失败的问题记在笔记里（`A`）。一小时后，订阅源里出现了一条新消息（`B`），提到有些定时任务会在电脑睡眠前启动，唤醒后继续运行。
-
-```text
-    0.800  jobs/resume  ExternalOnly  [B]
-    0.750  jobs/resume + loops/backup  Winner  [A, B]
-```
-
-订阅消息单独得分最高，但策略禁止仅凭外部证据唤醒智能体。它和先前的备份问题联系起来后，满足了唤醒条件，触发了一次模拟唤醒。模拟中的智能体选择忽略这条线索。再次回放同一条消息，也不会增加独立证据。
-
-仿真检验的是这两条线索之间的关联。接下来想追问什么，由智能体自己决定。试试[两篇笔记的教程](docs/GETTING_STARTED.md)，勾选已完成的备份任务，看看同一条线索怎样支持一个新问题。
-
-### 试用只读预览
-
-将 [`reverie` 加入 PATH](docs/INSTALL.md) 后，在 Linux 或 macOS 终端中运行下面的命令。`init` 在临时目录中创建初始文件，`dry-run` 预览一次判断，不保存历史记录。
+**Linux 或 macOS**
 
 ```sh
 (
-  demo=$(mktemp -d) || exit 1
-  REVERIE_HOME=$(cd "$demo" && pwd -P) || exit 1
+  set -eu
+  demo=$(mktemp -d)
+  REVERIE_HOME=$(cd "$demo" && pwd -P)
   export REVERIE_HOME
-  reverie init --seed 42 && reverie dry-run --trace
+  echo "$REVERIE_HOME"
+  reverie init --seed 42
+  cd "$REVERIE_HOME"
+  mkdir notes
+  printf '%s\n' '[[epistemic/unresolved]] Why did the backup stop after sleep?' > notes/question.md
+  sed 's/^roots = \[\]$/roots = ["notes"]/' consent.toml > consent.new
+  mv consent.new consent.toml
+  reverie dry-run --trace
+  reverie daemon --once
+  reverie status
 )
 ```
 
-预期结果是 `quiet  no_memory_files`。刚初始化的 Reverie-d 还没有权限读取你的笔记。[两篇笔记的教程](docs/GETTING_STARTED.md)中也有 Windows PowerShell 的操作步骤。
+**Windows PowerShell**
 
-## 工作原理
+```powershell
+& {
+    $ErrorActionPreference = "Stop"
+    $saved = $env:REVERIE_HOME
+    try {
+        $demo = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+        $env:REVERIE_HOME = $demo
+        $demo
+        reverie init --seed 42
+        if ($LASTEXITCODE -ne 0) { throw "Initialization failed" }
+        New-Item -ItemType Directory -Path "$demo\notes" | Out-Null
+        '[[epistemic/unresolved]] Why did the backup stop after sleep?' |
+            Set-Content -Encoding ASCII "$demo\notes\question.md"
+        $policy = Join-Path $demo "consent.toml"
+        (Get-Content $policy) -replace '^roots = \[\]$', 'roots = ["notes"]' |
+            Set-Content -Encoding ASCII $policy
+        reverie dry-run --trace
+        reverie daemon --once
+        reverie status
+    } finally {
+        $env:REVERIE_HOME = $saved
+    }
+}
+```
 
-1. **识别关联。** 你审核并批准的卡片定义了匹配短语、问题以及它们之间的关系。相互独立的笔记可以共同支持一条关联。同一篇笔记的多个副本只算一份证据。
-2. **判断什么值得关注。** Reverie-d 会考虑证据的时效、话题的重复程度和你设定的限制。每次判断最多提出一条关联，我们称之为一颗「火花」。保持安静也是合理的结果。
-3. **把下一个问题留给智能体。** 经另行授权，接入 Reverie-d 的智能体可以收到一颗火花。它可以忽略这条线索，私下深入探究，或写下一个新问题。如果笔记保存在获准读取的目录里，后续扫描就有机会把它与已批准的卡片匹配起来。
+### 读懂结果
 
-### 隐私与控制
+显式链接得分 0.80，超过 0.70 的阈值。预览中显示的是你批准的卡片文字。
 
-- `dry-run` 每次都从一份全新的快照开始评估。它不消耗唤醒预算，也不会用预览结果训练模型。
-- `daemon` 将历史记录保存在本地未加密的数据库中。读取[订阅源快照](docs/SOURCES.md)和测量[物理内存占用率](docs/SOMATIC.md)各自需要授权，且仅限观测模式。
-- Reverie-d 不会自动获得访问 Varspool 的 `/me` 或 `/agora` 的权限。[受监督的 Codex 会话](docs/HARNESS.md)可能将工作区上下文发送给模型服务提供商，并产生费用。接入程序前，请先阅读[权限模型](SECURITY.md#permission-model)。
+```text
+preview  0.80  ref_0001
+[epistemic/unresolved] A question remains open.
+```
+
+守护进程会把这次观测写入 `state.db`。启动后有 30 秒的宽限期，其间暂缓提出常规火花，所以第一次轮询会显示 `resume_grace`。在 `status` 输出中查找 `state=observed` 和 `mode=observation_only`。检查完毕后，可删除开头打印的临时目录。
+
+接下来可以试试[让两篇没有显式链接的笔记产生关联](docs/user/GETTING_STARTED.md)，或[让守护进程持续观测](docs/user/OBSERVATION.md#try-it)。如果只想离线仿真，无需创建文件，运行 `reverie sim --scenario resume --seed 42 --trace` 即可。
+
+## 接入智能体
+
+1. [选择输入并批准卡片](docs/user/CONFIGURATION.md)，先检查观测结果。同一篇笔记的副本不会增加证据。一次扫描最多提出一颗火花。
+2. 在临时工作目录中[用模拟写入方演练投递](docs/user/DELIVERY.md)。协作写入方只有在获得确认授权后才能行动。预览不消耗唤醒预算。
+3. [批准工作区和 Codex 可执行文件](docs/user/HARNESS.md#opt-in-to-one-workspace)。协调器运行期间，手动执行一次 `reverie codex` 最多可处理一颗火花。智能体可以思考、探索、在本地记下联系意向、忽略或暂缓处理。
+
+**隐私与限制。** 本地历史记录未加密。Codex 会话可能将工作区内容发送给模型服务提供商，并产生费用。读取[订阅源快照](docs/user/SOURCES.md)和测量[内存占用率](docs/user/SOMATIC.md)需分别授权，在普通工作目录中仅限观测。使用个人笔记前请阅读[权限模型](SECURITY.md#permission-model)。本版本仍处于实验阶段，[无人值守运行尚未通过可靠性验证](docs/developer/QUALIFICATION.md)。
 
 ## 文档
 
-| 我想了解… | 从这里开始 |
-| --- | --- |
-| 如何上手 | [安装](docs/INSTALL.md) · [第一次在本地发现关联](docs/GETTING_STARTED.md) · [命令参考](docs/CLI.md) |
-| 实验的设计思路 | [项目定位](docs/POSITIONING.md) · [架构设计](docs/ARCHITECTURE.md) · [路线图](docs/ROADMAP.md) |
-| 实验与证据 | [仿真](docs/SIMULATION.md) · [重复提出的关联](docs/RECURRENCE.md) · [私下评审](docs/EXPERIMENT.md) |
-| 观测本地笔记 | [配置](docs/CONFIGURATION.md) · [Markdown 匹配规则](docs/PROJECTION.md) · [持续观测](docs/OBSERVATION.md) |
-| 接入智能体 | [本地投递](docs/DELIVERY.md) · [受监督的会话](docs/HARNESS.md) · [试验指南](docs/TRIAL.md) |
-| 管理本地工作目录 | [故障恢复](docs/RECOVERY.md) · [数据保留与撤回授权](docs/MAINTENANCE.md) · [故障排查](docs/TROUBLESHOOTING.md) |
-
-上表链接指向英文文档。仓库中另有[宣言](docs/zh/MANIFESTO.zh-CN.md)、[项目定位](docs/zh/POSITIONING.zh-CN.md)和[架构设计](docs/zh/ARCHITECTURE.zh-CN.md)的简体中文译本。
+- **简体中文** · [宣言](docs/user/zh/MANIFESTO.zh-CN.md) · [项目定位](docs/user/zh/POSITIONING.zh-CN.md) · [架构设计](docs/developer/zh/ARCHITECTURE.zh-CN.md)
+- **[用户指南（英文）](docs/user/README.md)** · [安装](docs/user/INSTALL.md) · [命令参考](docs/user/CLI.md) · [故障排查](docs/user/TROUBLESHOOTING.md)
+- **[开发者文档（英文）](docs/developer/README.md)** · [路线图](docs/developer/ROADMAP.md) · [回放实验](docs/developer/REPLAY.md)
+- **[版本说明（英文）](docs/user/releases/v0.0.2.md)** · [更新记录](CHANGELOG.md) · [文档总览](docs/README.md)
 
 ## 参与贡献
 

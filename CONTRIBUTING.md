@@ -7,6 +7,10 @@ pull request against main. Use a Conventional Commit title such as
 The maintainer reviews contributions and squash-merges accepted PRs once
 all checks pass and conversations are resolved.
 
+## Documentation
+
+Keep installation, usage and release notes in [docs/user/](docs/user/README.md). Keep designs, plans, qualification and experiment reports in [docs/developer/](docs/developer/README.md). Link new pages from the relevant index. Both trees ship in the public source repository. Never add private recordings or study state.
+
 ## Rust checks
 
 Use stable Rust with rustfmt and Clippy. Commit the root Cargo.toml and
@@ -67,8 +71,8 @@ from the latest tree leaves earlier copies in history.
 ## Maintainer release checklist
 
 1. In the release PR, update the workspace version, lockfile, changelog and
-   [archive names and verification examples](docs/INSTALL.md). Write
-   `docs/releases/v<VERSION>.md` using the [first release](docs/releases/v0.0.1.md)
+   [archive names and verification examples](docs/user/INSTALL.md). Write
+   `docs/user/releases/v<VERSION>.md` using the [first release](docs/user/releases/v0.0.1.md)
    as a model. Use absolute links to the tag so the notes also work as the
    archive's `START_HERE.md`. Check the [local package](#test-a-package-locally),
    [review history and contents](#before-sharing-a-branch-or-archive) and
@@ -79,8 +83,8 @@ from the latest tree leaves earlier copies in history.
        git switch main
        git pull --ff-only
        git log -1
-       git tag -a v0.0.1 -m "Release v0.0.1"
-       git push origin v0.0.1
+       git tag -a v0.0.2 -m "Release v0.0.2"
+       git push origin v0.0.2
 
 3. The [tag workflow](.github/workflows/release.yml) checks main ancestry
    and the exact version, then repeats the [four native builds](.github/workflows/build.yml).
@@ -89,9 +93,9 @@ from the latest tree leaves earlier copies in history.
    draft with the packaged notes and GitHub's generated changes.
 4. Inspect the draft and verify all five assets. With all assets in one
    directory on Linux, run `sha256sum -c SHA256SUMS.txt` and follow the
-   [provenance check](docs/INSTALL.md#verify-a-download) for each archive.
+   [provenance check](docs/user/INSTALL.md#verify-a-download) for each archive.
    Check the download links, release notes and prerelease flag. A tag like
-   `v0.0.1-rc.1` is marked as a prerelease automatically. Plain `v0.0.1`
+   `v0.0.2-rc.1` is marked as a prerelease automatically. Plain `v0.0.2`
    needs an explicit selection if you want that label. Publish manually.
 
 If a check fails, keep the draft unpublished. Retry a transient failure at
