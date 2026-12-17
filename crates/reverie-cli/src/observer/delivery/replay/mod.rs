@@ -47,6 +47,9 @@ pub(crate) enum Replay {
         /// Request distinctive two- or three-word phrases for the expanded lexicon.
         #[arg(long, requires = "lexicon_128")]
         short_phrases: bool,
+        /// Pin a memory-only study with three explicitly linked observations and no pacing waits.
+        #[arg(long, conflicts_with = "lexicon_128")]
+        linked_memory: bool,
     },
     /// Validate the study, consent and executable pins without launching or connecting.
     #[cfg(target_os = "linux")]
@@ -132,7 +135,10 @@ impl Replay {
             Self::Describe {
                 lexicon_128,
                 short_phrases,
-            } => approval::describe(if short_phrases {
+                linked_memory,
+            } => approval::describe(if linked_memory {
+                timeline::Brief::LinkedMemory
+            } else if short_phrases {
                 timeline::Brief::Short128
             } else if lexicon_128 {
                 timeline::Brief::Lexicon128

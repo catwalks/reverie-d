@@ -35,6 +35,8 @@ pub(super) enum Brief {
     Lexicon128,
     #[cfg(target_os = "linux")]
     Short128,
+    #[cfg(target_os = "linux")]
+    LinkedMemory,
 }
 
 impl Brief {
@@ -45,16 +47,28 @@ impl Brief {
             Self::Lexicon128 => material!("brief-128.md"),
             #[cfg(target_os = "linux")]
             Self::Short128 => material!("brief-short-128.md"),
+            #[cfg(target_os = "linux")]
+            Self::LinkedMemory => material!("brief-linked.md"),
         }
     }
 }
 pub(super) const GUIDE: &str = material!("guide.md");
 const PAST: &str = material!("past.md");
 const EVENTS: &str = material!("events.tsv");
+#[cfg(target_os = "linux")]
+const LINKED: &str = material!("linked.tsv");
 const LABELS: &str = material!("labels.tsv");
 const FIXED: &str = material!("offline.json");
 
 pub(super) fn materials(brief: Brief) -> Value {
+    #[cfg(target_os = "linux")]
+    if matches!(brief, Brief::LinkedMemory) {
+        return json!({"version":"m7-linked-v1","start_utc":START,"step_s":STEP,"horizon_s":WEEK,
+        "memory_changes":3,"feed_deliveries":0,"paced":false,"sha256":{
+            "events":revision(LINKED),"past":revision(PAST),"brief":revision(brief.text()),
+            "guide":revision(GUIDE)
+        }});
+    }
     json!({"version":"m7-v1", "start_utc":START, "step_s":STEP, "horizon_s":WEEK,
     "memory_changes":24, "feed_deliveries":70, "sha256":{
         "events":revision(EVENTS), "past":revision(PAST), "brief":revision(brief.text()),
@@ -134,7 +148,27 @@ pub(super) struct Timeline {
 
 impl Timeline {
     pub fn new() -> Self {
-        let events: Vec<_> = EVENTS
+        Self::build(
+            EVENTS,
+            LABELS,
+            [[5, 8], [5, 10], [4, 10], [0, 20], [5, 10], [0, 6], [5, 6]],
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn supervised(brief: Brief) -> Self {
+        match brief {
+            Brief::LinkedMemory => Self::build(
+                LINKED,
+                "",
+                [[1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [0, 0]],
+            ),
+            _ => Self::new(),
+        }
+    }
+
+    fn build(events: &'static str, labels: &'static str, expected: [[usize; 2]; 7]) -> Self {
+        let events: Vec<_> = events
             .lines()
             .filter(|s| !s.starts_with('#'))
             .map(|line| event(line).expect("invalid frozen event"))
@@ -144,11 +178,8 @@ impl Timeline {
         for e in &events {
             counts[(e.offset / DAY) as usize][usize::from(e.source != "memory")] += 1;
         }
-        assert_eq!(
-            counts,
-            [[5, 8], [5, 10], [4, 10], [0, 20], [5, 10], [0, 6], [5, 6]]
-        );
-        let labels = LABELS
+        assert_eq!(counts, expected);
+        let labels = labels
             .lines()
             .filter(|s| !s.starts_with('#'))
             .map(|line| {

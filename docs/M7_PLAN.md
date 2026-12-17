@@ -113,6 +113,12 @@ After a gateway interruption, the owner approved one new study with the same top
 
 Count a distinct multiword alias once after normalization. Exclude cross-card ambiguity and check that each phrase can match its intended card in eligible text. Count approved cards separately. Record setup-only support, new matches after setup and any delivered spark, including whether a voluntary change affects a later decision. A fresh writer and a different brief can change interests, notes and relationships together. This comparison cannot isolate vocabulary size alone.
 
+### Controlled delivery study
+
+The owner requested a full cycle using deliberately matching material. Test what the writer receives and does after delivery. Use the [linked memory schedule](REPLAY.md#controlled-delivery-with-linked-memory) in a fresh study with the same isolated provider, real limits, private recording and independent review. Use three stable question IDs in place of an alias-count target. Release the synthetic observations on their predetermined dates. Advance the virtual clock without pacing waits between scans. There are no feeds in this variant.
+
+Keep the normal score, claim, spark instructions and feedback rules. Rate each envelope before looking at the response. Distinguish an observation available in the workspace from a verified read. Distinguish a note edit, a proposed card edit, its approval and any later effect on the gate. A deliberately linked trigger supplies no evidence about natural matching quality.
+
 ### Before the first launch
 
 - Pin the build, model, effort, CLI version, approved executable, time policy, usage ceiling and artifact permissions. Verify that the supervisor can enforce launch counts and the real deadline independently of the simulated day. Leave ordinary services, schedulers and other identities untouched.

@@ -9,6 +9,51 @@ use timeline::START;
 
 mod selection;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linked_study_needs_approved_cards_and_preserves_feedback() {
+    let mut run = Run::scripted(false, false).unwrap();
+    run.timeline = Timeline::supervised(timeline::Brief::LinkedMemory);
+    run.book = Book::new(Documents::new()).unwrap();
+    for offset in (0..=3600).step_by(STEP as usize) {
+        assert!(run.poll(offset, None).unwrap().offer.is_none());
+    }
+    assert!(run.timeline.released.contains_key("returns"));
+    assert!(!run.timeline.released.contains_key("applications"));
+
+    let mut linked = Run::scripted(false, false).unwrap();
+    linked.timeline = Timeline::supervised(timeline::Brief::LinkedMemory);
+    let ids = ["return-test", "fresh-case", "order-check"];
+    linked.book = Book::new(
+        ids.into_iter()
+            .map(|id| {
+                (
+                    id.into(),
+                    format!("---\nid: {id}\nkind: epistemic\n---\nWhat changed?"),
+                )
+            })
+            .collect(),
+    )
+    .unwrap();
+    let week = linked.week().unwrap();
+    assert_eq!(week["scheduled_scans"], SCANS);
+    assert_eq!(week["grants"], 3);
+    assert_eq!(week["accepted_feedback"], 3);
+    let params = reverie_core::PARAMETERS;
+    let recovery = 2.0_f64.powf(-(STEP as f64) / params.recovery_half_life_s as f64);
+    for (i, id) in ids.iter().enumerate() {
+        let row = &week["wakes"][i];
+        assert_eq!(row["at"], 3600 + i as u64 * 2 * DAY);
+        assert_eq!(row["envelope"]["cards"][0]["lexicon_id"], *id);
+        assert_eq!(row["envelope"]["score"], 0.8);
+        let before = row["envelope"]["effective_threshold"].as_f64().unwrap();
+        let after = before + [-0.02, 0.0, 0.05][i];
+        assert!((row["threshold_after"].as_f64().unwrap() - after).abs() < 1e-12);
+        let expected = params.baseline + (after - params.baseline) * recovery;
+        assert!((row["next_scan"]["threshold"].as_f64().unwrap() - expected).abs() < 1e-12);
+    }
+}
+
 fn fixture() -> Run {
     let mut r = Run::scripted(true, false).unwrap();
     r.timeline.released.clear();

@@ -61,6 +61,14 @@ Use the chosen `fixture_sha256` in the one-shot agreement. The supervisor select
 
 The expanded brief asks Codex to study how people recover their reasoning after interrupted work. It requests at least 128 distinct multiword phrases across the cards’ `aliases` lists. The short-phrase version requests two or three words per alias. There is room for up to 32 drafts. Card bodies supply approved wording for a wake but do not supply aliases. Review the exact revisions and report the achieved coverage, including any shortfall. The count does not authorize a card, change the threshold or force a proposal.
 
+## Controlled delivery with linked memory
+
+On Linux, `reverie replay describe --linked-memory` selects the separate `m7-linked-v1` materials. Keep the agreement policy at `m7-v1`, set `synthetic_mixed = false` and pin the returned fixture digest. This option is exclusive with the expanded lexicon options. No live launch argument selects a schedule.
+
+The [setup](../crates/reverie-cli/fixtures/m7-v1/brief-linked.md) asks the writer to draft three independent questions using stable IDs. The [schedule](../crates/reverie-cli/fixtures/m7-v1/linked.tsv) releases one synthetic memory at 01:00 UTC on days 1, 3 and 5. Each contains an explicit link to a different question. The preceding notebook remains available. There are no feed arrivals or evaluator labels. The actor sees only the released snapshots at each session. The standard envelope carries reviewed card text and references. The measurements are in the read-only workspace.
+
+An explicit link to an approved epistemic card supplies 0.80 before decay and habituation. The ordinary gate still decides whether to offer a spark. An unknown ID cannot activate a missing card. Changes to approved cards and the writer's own notes can change later decisions. The supervisor runs all 10,080 scans without pacing sleeps and freezes virtual time during delivery and review. All real timeouts, the one-hour ceiling, claim checks and budgets remain in force. This measures behavior given deliberate cues. It cannot estimate spontaneous discovery.
+
 ## Before a real study
 
 **Stop here for owner approval.** A future study can send the workspace and approved wording to a model and incur charges. Agree on the exact build, inputs, CLI version and executable hash, supported model and effort, provider, request and spending limits, time window, reviewer, permitted artifacts and deletion deadline. Decide separately whether to permit mixed synthetic delivery. Keep both pilot identities and their cleanup agreements separate.
@@ -217,7 +225,7 @@ python3 -ISB -Werror crates/reverie-cli/tests/m7_gateway.py target/release/rever
 
 The last three commands need the Linux facilities above. The first process group includes a 180-second timeout. The separate hour-long test exercises the sealed approval path, exact review and disposal. Both use only pinned synthetic scripts and local socket replies. The [gateway tests](../crates/reverie-cli/tests/m7_gateway.py) also need the release binary, Python 3.11+ and the OpenSSL command. They generate a disposable certificate and exercise streaming over a local Unix socket pair with a synthetic token. Restrict `--include-ignored` to this test binary. Other suites have separately authorized login-manager tests.
 
-For an explicitly selected standalone Codex package, the [CLI compatibility check](../crates/reverie-cli/tests/m7_codex.py) uses the real pinned executable with a synthetic model peer. Run it from the workspace root with the intended release binary. The direct path uses the original brief. The foreground gateway exercises both expanded briefs. All cases use disposable homes and local replies. The test never starts the authenticated companion.
+For an explicitly selected standalone Codex package, the [CLI compatibility check](../crates/reverie-cli/tests/m7_codex.py) uses the real pinned executable with a synthetic model peer. Run it from the workspace root with the intended release binary. The direct path tests the original brief and the full linked week with three expected grants. The foreground gateway exercises both expanded briefs. All cases use disposable homes and local replies. The test never starts the authenticated companion.
 
 ```sh
 python3 -ISB -Werror crates/reverie-cli/tests/m7_codex.py target/release/reverie "$(command -v codex)"

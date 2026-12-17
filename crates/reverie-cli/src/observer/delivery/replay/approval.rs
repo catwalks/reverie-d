@@ -159,12 +159,12 @@ impl Approval {
         let study = private(path)?;
         let p = verify(&study, &hash)?;
         let now = unix_now()?;
-        // The approved manifest selects the setup text. There is no second
-        // choice at launch and no prompt path in the writer's workspace.
+        // Only the approved manifest selects setup, schedule and pacing.
         let brief = [
             timeline::Brief::Original,
             timeline::Brief::Lexicon128,
             timeline::Brief::Short128,
+            timeline::Brief::LinkedMemory,
         ]
         .into_iter()
         .find(|&b| revision(&timeline::materials(b).to_string()) == p.fixture_sha256)
@@ -175,7 +175,8 @@ impl Approval {
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         };
-        if !p.authorize_codex
+        if (matches!(brief, timeline::Brief::LinkedMemory) && p.synthetic_mixed)
+            || !p.authorize_codex
             || !p.authorize_workspace_writes
             || !p.retain_private_timeline
             || !matches!(p.reviewer.as_str(), "owner" | "operator")

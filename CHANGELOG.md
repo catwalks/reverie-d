@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a [controlled memory-only study](docs/REPLAY.md#controlled-delivery-with-linked-memory) to exercise the full Codex delivery path with deliberately linked observations.
 - Added [separately pinned setup prompts](docs/REPLAY.md#choosing-a-setup-brief) for an M7c study with at least 128 phrase aliases, including an option for shorter phrases.
 - Fixed M7c supervision continuing after a gateway exited and left its socket file behind.
 - Recorded the [128-phrase studies](docs/M7C_LEXICON_128.md). The complete short-phrase week matched three feed origins and no memory changes.

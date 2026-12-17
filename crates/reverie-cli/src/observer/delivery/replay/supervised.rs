@@ -63,10 +63,11 @@ pub(super) fn rehearse(
 
 pub(super) fn live(study: &Path, hash: String) -> io::Result<Value> {
     let approval = Approval::load(study, hash)?;
-    let timer = Timer::new(
-        Some(super::clock::HOUR),
-        Some(approval.policy.authorized_until),
-    );
+    // Linked observations exercise delivery without sleeping between polls.
+    // Real execution, review, lease and authorization deadlines still apply.
+    let pace =
+        (!matches!(approval.brief, timeline::Brief::LinkedMemory)).then_some(super::clock::HOUR);
+    let timer = Timer::new(pace, Some(approval.policy.authorized_until));
     let mixed = approval.policy.synthetic_mixed;
     let root = approval.begin()?;
     let _lock = crate::observer::acquire(&root)?;
@@ -160,7 +161,7 @@ impl Supervisor {
         Ok(Run {
             book: Book::new(Documents::new())?,
             history: History::default(),
-            timeline: Timeline::new(),
+            timeline: Timeline::supervised(self.brief()),
             ledger,
             salt,
             mixed,
